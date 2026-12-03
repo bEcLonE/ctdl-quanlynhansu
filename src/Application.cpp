@@ -8,7 +8,7 @@ std::optional<ProfileField> selectField(const ConsoleUI& ui) {
     ui.clearScreen();
     ui.menu("CHỌN TRƯỜNG HỒ SƠ", {"[1] Họ tên", "[2] Địa chỉ", "[3] Số điện thoại",
                                     "[4] Email", "[0] Quay lại"});
-    switch (ui.choice(0, 4)) {
+    switch (ui.choice(0, 4, false)) {
     case 1: return ProfileField::Name;
     case 2: return ProfileField::Address;
     case 3: return ProfileField::Phone;
@@ -45,6 +45,8 @@ bool Application::login(bool administrator) {
         }
         const auto password = ui_.password("Mật khẩu");
         if (administrator && auth_.authenticateAdmin(username, password)) {
+            ui_.success("Đăng nhập thành công.");
+            ui_.pauseScreen();
             adminMenu();
             return true;
         }
@@ -149,7 +151,12 @@ void Application::employeeMenu(std::string username) {
 
 void Application::changePassword(std::string_view username) {
     const auto current = ui_.password("Mật khẩu hiện tại");
-    const auto next = ui_.password("Mật khẩu mới");
+    ui_.message("Mật khẩu từ 6 ký tự.");
+    auto next = ui_.password("Mật khẩu mới");
+    while (next.size() < 6) {
+        ui_.error("Mật khẩu mới phải có ít nhất 6 ký tự.");
+        next = ui_.password("Mật khẩu mới");
+    }
     const auto confirmation = ui_.password("Nhập lại mật khẩu mới");
     auth_.changePassword(username, current, next, confirmation);
     ui_.success("Đã đổi mật khẩu.");
@@ -171,6 +178,7 @@ void Application::addEmployee() {
     employee.setField(ProfileField::Email, ui_.line("Email"));
     employees_.add(employee);
     ui_.success("Đã thêm nhân viên.");
+    ui_.message(std::string("Mật khẩu mặc định: ") + Employee::DEFAULT_PASSWORD);
 }
 
 void Application::deleteEmployee() {
@@ -181,7 +189,7 @@ void Application::deleteEmployee() {
         throw std::invalid_argument("Không tìm thấy nhân viên.");
     }
     ui_.show(*employee);
-    if (!ui_.confirm("Xác nhận xóa (Y/N)")) {
+    if (!ui_.confirm("Xác nhận xóa (Y/N)", false)) {
         ui_.warning("Đã hủy xóa.");
         return;
     }

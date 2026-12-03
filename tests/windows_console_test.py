@@ -106,7 +106,7 @@ def exercise(executable, data, columns):
             for which, handle in std.items():
                 set_std(which, handle)
         startup_screen = until("Nhập lựa chọn")
-        assert "HỆ THỐNG QUẢN LÝ NHÂN SỰ".encode() in startup_screen
+        assert "HỆ THỐNG QUẢN LÝ NHÂN SỰ".encode() not in startup_screen
         assert ("██".encode() in startup_screen) == (columns == 100)
         os.write(input_write, b"1\r")
         login_screen = until("ĐĂNG NHẬP QUẢN TRỊ VIÊN")
@@ -116,9 +116,12 @@ def exercise(executable, data, columns):
         os.write(input_write, b"admin1\r")
         until("Mật khẩu".ljust(22) + ":")
         os.write(input_write, b"DemoAdminX\x7f1\r")
-        secret_output = until("QUẢN TRỊ VIÊN")
+        secret_output = until("Đăng nhập thành công.")
         assert b"DemoAdmin" not in secret_output, secret_output
         assert secret_output.count(b"*") >= 10, secret_output
+        until("Nhấn Enter để quay lại")
+        os.write(input_write, b"\r")
+        until("QUẢN TRỊ VIÊN")
         until("Nhập lựa chọn")
         os.write(input_write, b"1\r")
         until("Username".ljust(22) + ":")

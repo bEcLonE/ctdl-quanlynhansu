@@ -21,10 +21,10 @@ public:
     void clearScreen() const;
     void pauseScreen() const;
     void employeeTable(const LinkedList<Employee>& employees) const;
-    int choice(int minimum, int maximum) const;
+    int choice(int minimum, int maximum, bool retry = true) const;
     std::string line(std::string_view prompt) const;
     std::string password(std::string_view prompt) const;
-    bool confirm(std::string_view prompt) const;
+    bool confirm(std::string_view prompt, bool retry = true) const;
     void show(const Employee& employee) const;
     void message(std::string_view message) const;
     void success(std::string_view message) const;

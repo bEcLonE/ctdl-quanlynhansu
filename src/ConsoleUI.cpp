@@ -243,13 +243,11 @@ void ConsoleUI::mainMenu() const {
         for (const auto row : LOGO) {
             std::cout << margin << row << '\n';
         }
-    }
-    color(Tone::Blue);
-    if (available >= 25) {
-        std::cout << fit("HỆ THỐNG QUẢN LÝ NHÂN SỰ", available, true) << '\n';
     } else if (available >= 16) {
+        color(Tone::Blue);
         std::cout << fit("QUẢN LÝ NHÂN SỰ", available, true) << '\n';
     } else {
+        color(Tone::Blue);
         const int width = std::max(1, available);
         std::cout << fit("QUẢN LÝ", width, true) << '\n'
                   << fit("NHÂN SỰ", width, true) << '\n';
@@ -385,7 +383,7 @@ std::string ConsoleUI::password(std::string_view prompt) const {
     return result;
 }
 
-int ConsoleUI::choice(int minimum, int maximum) const {
+int ConsoleUI::choice(int minimum, int maximum, bool retry) const {
     for (;;) {
         const auto input = line("Nhập lựa chọn");
         int value = 0;
@@ -394,11 +392,14 @@ int ConsoleUI::choice(int minimum, int maximum) const {
         if (parsed.ec == std::errc{} && parsed.ptr == end && value >= minimum && value <= maximum) {
             return value;
         }
+        if (!retry) {
+            throw std::invalid_argument("Lựa chọn không hợp lệ.");
+        }
         error("Lựa chọn không hợp lệ. Vui lòng nhập một số trong menu.");
     }
 }
 
-bool ConsoleUI::confirm(std::string_view prompt) const {
+bool ConsoleUI::confirm(std::string_view prompt, bool retry) const {
     for (;;) {
         color(Tone::Yellow);
         const auto result = line(prompt);
@@ -408,6 +409,9 @@ bool ConsoleUI::confirm(std::string_view prompt) const {
         }
         if (result == "k" || result == "K" || result == "n" || result == "N" || result.empty()) {
             return false;
+        }
+        if (!retry) {
+            throw std::invalid_argument("Xác nhận không hợp lệ.");
         }
         warning("Nhập Y để xác nhận hoặc N để hủy.");
     }

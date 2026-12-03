@@ -30,7 +30,7 @@ Employee& EmployeeService::require(std::string_view username) const {
 
 void EmployeeService::add(Employee employee) {
     if (!Validation::username(employee.username()) || !employee.matchesPassword(Employee::DEFAULT_PASSWORD)
-        || !Validation::text(employee.name()) || !Validation::text(employee.address())
+        || !Validation::name(employee.name()) || !Validation::text(employee.address())
         || !Validation::phone(employee.phone()) || !Validation::email(employee.email())) {
         throw std::invalid_argument("Thông tin nhân viên mới không hợp lệ.");
     }
@@ -61,6 +61,10 @@ void EmployeeService::update(std::string_view username, ProfileField field, std:
     auto& employee = require(username);
     auto replacement = employee;
     replacement.setField(field, std::move(value));
+    if (replacement.name() == employee.name() && replacement.address() == employee.address()
+        && replacement.phone() == employee.phone() && replacement.email() == employee.email()) {
+        throw std::invalid_argument("Giá trị mới phải khác giá trị hiện tại.");
+    }
     files_.updateProfile(replacement);
     employee.swap(replacement);
 }

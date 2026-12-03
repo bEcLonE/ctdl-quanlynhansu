@@ -197,11 +197,11 @@ void services() {
               "list sort preserves AVL pointers");
         employees.update("lan", ProfileField::Name, "Nguyễn Lan");
         employees.update("lan", ProfileField::Address, "Đà Nẵng");
-        employees.update("lan", ProfileField::Phone, "+84 123456789");
+        employees.update("lan", ProfileField::Phone, "0912345678");
         employees.update("lan", ProfileField::Email, "lan@example.vn");
         const auto saved = employees.readProfile("lan");
         check(saved.name() == "Nguyễn Lan" && saved.address() == "Đà Nẵng"
-              && saved.phone() == "+84 123456789" && saved.email() == "lan@example.vn", "saved fields");
+              && saved.phone() == "0912345678" && saved.email() == "lan@example.vn", "saved fields");
         expectFailure([&] { employees.update("lan", ProfileField::Email, "bad"); }, "reject bad update");
         check(employees.readProfile("lan").email() == "lan@example.vn", "invalid update keeps file");
         check(auth.authenticateEmployee("lan", "111111") == lan

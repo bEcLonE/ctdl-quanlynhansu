@@ -16,6 +16,7 @@ public:
     static bool username(std::string_view value);
     static bool password(std::string_view value);
     static bool text(std::string_view value);
+    static bool name(std::string_view value);
     static bool phone(std::string_view value);
     static bool email(std::string_view value);
 };
