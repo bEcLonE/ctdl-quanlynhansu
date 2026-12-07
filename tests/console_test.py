@@ -89,19 +89,20 @@ def main():
         output = run(executable, data, ["2", "demo", "Second!9", "1", "3", "0"])
         assert "Nguyễn Minh Anh" in output and "Đăng nhập lần đầu." not in output
 
-        long_name = "A\u0301nh " + "界" * 40
+        long_address = "Hà Nội " + "界" * 40
         output = run(executable, data, [
             "1", "admin3", "DemoAdmin3",
             "7",
             "1", "CON",
             "1", "bad_name", "Nguyễn 1",
+            "1", "bad_symbol", "Nguyễn @ Lan",
             "1", "bad_phone", "Nguyễn Lan", "Hà Nội", "091234567",
-            "1", "test_user", long_name, "Đà Nẵng", "0901234567", "initial@example.com",
+            "1", "test_user", "A\u0301nh", "Đà Nẵng", "0901234567", "initial@example.com",
             "1", "TEST_USER",
             "3", "test_user",
             "4", "test_user", "0",
-            "4", "test_user", "2", "Hà Nội",
-            "4", "test_user", "2", "Hà Nội",
+            "4", "test_user", "2", long_address,
+            "4", "test_user", "2", long_address,
             "4", "test_user", "3", "0912345678",
             "4", "test_user", "4", "second@example.com",
             "5",
@@ -111,7 +112,7 @@ def main():
         ])
         assert "Username không hợp lệ." in output and "Username đã tồn tại." in output
         assert "Đăng nhập thành công." in output and "Mật khẩu mặc định: 111111" in output
-        assert "Họ tên không hợp lệ hoặc chứa chữ số." in output
+        assert output.count("Họ tên chỉ được chứa chữ cái và dấu cách.") == 2
         assert "Số điện thoại phải có đúng 10 chữ số." in output
         assert "Giá trị mới phải khác giá trị hiện tại." in output
         assert "Đã thêm nhân viên." in output and "Số nhân viên: 2" in output
@@ -134,7 +135,7 @@ def main():
         assert any("THÔNG TIN NHÂN VIÊN" in row for row in profile)
         assert any("界界界" in row and "..." not in row for row in profile)
         assert (data / "test_user.txt").read_text(encoding="utf-8").splitlines() == [
-            long_name, "Hà Nội", "0912345678", "second@example.com"
+            "A\u0301nh", long_address, "0912345678", "second@example.com"
         ]
         output = run(executable, data, [
             "1", "admin1", "DemoAdmin1", "2", "test_user", "y", "3", "test_user", "6", "0",

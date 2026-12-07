@@ -26,6 +26,9 @@ public:
     User() = default;
     User(std::string username, std::string password)
         : username_(std::move(username)), password_(std::move(password)) {}
+    User(const User&) = default;
+    ~User() = default;
+    User& operator=(const User&) = default;
 
     const std::string& username() const noexcept { return username_; }
     bool matchesPassword(std::string_view value) const noexcept { return password_ == value; }
@@ -49,7 +52,12 @@ public:
 
 class Administrator : public User {
 public:
-    using User::User;
+    Administrator() = default;
+    Administrator(std::string username, std::string password)
+        : User(std::move(username), std::move(password)) {}
+    Administrator(const Administrator&) = default;
+    ~Administrator() = default;
+    Administrator& operator=(const Administrator&) = default;
 };
 
 enum class ProfileField { Name, Address, Phone, Email };
@@ -57,7 +65,12 @@ enum class ProfileField { Name, Address, Phone, Email };
 class Employee : public User {
 public:
     static constexpr const char* DEFAULT_PASSWORD = "111111";
-    using User::User;
+    Employee() = default;
+    Employee(std::string username, std::string password)
+        : User(std::move(username), std::move(password)) {}
+    Employee(const Employee&) = default;
+    ~Employee() = default;
+    Employee& operator=(const Employee&) = default;
 
     const std::string& name() const noexcept { return name_; }
     const std::string& address() const noexcept { return address_; }
