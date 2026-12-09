@@ -21,11 +21,13 @@ namespace {
 constexpr const char* ADMIN_FILE = "Administrators.txt";
 constexpr const char* EMPLOYEE_FILE = "Employees.txt";
 
-std::runtime_error fileError(const fs::path& path, const char* message) {
+std::runtime_error fileError(const fs::path& path, const char* message) 
+{
     return std::runtime_error(std::string(message) + " [" + path.u8string() + "]");
 }
 
-bool regularFile(const fs::path& path) {
+bool regularFile(const fs::path& path) 
+{
     const auto status = fs::symlink_status(path);
     if (status.type() == fs::file_type::not_found) {
         return false;
@@ -36,7 +38,8 @@ bool regularFile(const fs::path& path) {
     return true;
 }
 
-std::ifstream openInput(const fs::path& path) {
+std::ifstream openInput(const fs::path& path) 
+{
     if (!regularFile(path)) {
         throw fileError(path, "Thiếu tệp");
     }
@@ -47,7 +50,8 @@ std::ifstream openInput(const fs::path& path) {
     return input;
 }
 
-void writeFile(const fs::path& path, const std::string& content) {
+void writeFile(const fs::path& path, const std::string& content) 
+{
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
     output.write(content.data(), static_cast<std::streamsize>(content.size()));
     output.close();
@@ -57,7 +61,8 @@ void writeFile(const fs::path& path, const std::string& content) {
 }
 
 template<class Visitor>
-void readAccounts(const fs::path& path, Visitor visit) {
+void readAccounts(const fs::path& path, Visitor visit) 
+{
     auto input = openInput(path);
     AvlTree<bool> seen;
     std::string line;
@@ -86,18 +91,21 @@ void readAccounts(const fs::path& path, Visitor visit) {
     }
 }
 
-std::string profileText(const Employee& employee) {
+std::string profileText(const Employee& employee) 
+{
     return employee.name() + '\n' + employee.address() + '\n'
         + employee.phone() + '\n' + employee.email() + '\n';
 }
 
-void requireFile(const fs::path& path, const char* message) {
+void requireFile(const fs::path& path, const char* message) 
+{
     if (!regularFile(path)) {
         throw fileError(path, message);
     }
 }
 
-void saveFile(const fs::path& path, const std::string& content) {
+void saveFile(const fs::path& path, const std::string& content) 
+{
     auto temporary = path;
     temporary += ".tmp";
     if (regularFile(temporary)) {
@@ -115,7 +123,8 @@ void saveFile(const fs::path& path, const std::string& content) {
 }
 
 FileManager::FileManager(fs::path directory)
-    : directory_(std::move(directory)) {
+    : directory_(std::move(directory)) 
+    {
     if (!fs::is_directory(directory_)) {
         throw fileError(directory_, "Không tìm thấy thư mục dữ liệu");
     }
@@ -141,7 +150,8 @@ FileManager::FileManager(fs::path directory)
 #endif
 }
 
-FileManager::~FileManager() {
+FileManager::~FileManager() 
+{
 #ifdef _WIN32
     CloseHandle(lock_);
 #else
@@ -149,7 +159,8 @@ FileManager::~FileManager() {
 #endif
 }
 
-void FileManager::loadAdministrators(LinkedList<Administrator>& accounts) const {
+void FileManager::loadAdministrators(LinkedList<Administrator>& accounts) const 
+{
     readAccounts(directory_ / ADMIN_FILE, [&](const auto& user, const auto& password) {
         accounts.insertTail(Administrator(user, password));
     });
@@ -158,13 +169,15 @@ void FileManager::loadAdministrators(LinkedList<Administrator>& accounts) const 
     }
 }
 
-void FileManager::loadEmployees(LinkedList<Employee>& employees) const {
+void FileManager::loadEmployees(LinkedList<Employee>& employees) const 
+{
     readAccounts(directory_ / EMPLOYEE_FILE, [&](const auto& user, const auto& password) {
         employees.insertTail(readProfile(Employee(user, password)));
     });
 }
 
-Employee FileManager::readProfile(const Employee& employee) const {
+Employee FileManager::readProfile(const Employee& employee) const 
+{
     const auto path = directory_ / (employee.username() + ".txt");
     auto input = openInput(path);
     Employee profile(employee);
@@ -175,8 +188,8 @@ Employee FileManager::readProfile(const Employee& employee) const {
     return profile;
 }
 
-std::string FileManager::credentials(const LinkedList<Employee>& employees,
-                                     const Employee* replacement, std::string_view skip) {
+std::string FileManager::credentials(const LinkedList<Employee>& employees, const Employee* replacement, std::string_view skip) 
+{
     std::string result;
     employees.traverse([&](const Employee& employee) {
         if (employee.username() != skip) {
@@ -188,7 +201,8 @@ std::string FileManager::credentials(const LinkedList<Employee>& employees,
     return result;
 }
 
-void FileManager::addEmployee(const LinkedList<Employee>& employees, const Employee& employee) {
+void FileManager::addEmployee(const LinkedList<Employee>& employees, const Employee& employee) 
+{
     const auto profile = directory_ / (employee.username() + ".txt");
     const auto accounts = directory_ / EMPLOYEE_FILE;
     if (regularFile(profile)) {
@@ -209,7 +223,8 @@ void FileManager::addEmployee(const LinkedList<Employee>& employees, const Emplo
     }
 }
 
-void FileManager::deleteEmployee(const LinkedList<Employee>& employees, const Employee& employee) {
+void FileManager::deleteEmployee(const LinkedList<Employee>& employees, const Employee& employee) 
+{
     const auto profile = directory_ / (employee.username() + ".txt");
     const auto accounts = directory_ / EMPLOYEE_FILE;
     auto backup = profile;
@@ -236,13 +251,15 @@ void FileManager::deleteEmployee(const LinkedList<Employee>& employees, const Em
     fs::remove(backup, ignored);
 }
 
-void FileManager::updateProfile(const Employee& employee) {
+void FileManager::updateProfile(const Employee& employee) 
+{
     const auto profile = directory_ / (employee.username() + ".txt");
     requireFile(profile, "Thiếu hồ sơ cần cập nhật");
     saveFile(profile, profileText(employee));
 }
 
-void FileManager::updatePassword(const LinkedList<Employee>& employees, const Employee& replacement) {
+void FileManager::updatePassword(const LinkedList<Employee>& employees, const Employee& replacement) 
+{
     const auto accounts = directory_ / EMPLOYEE_FILE;
     requireFile(accounts, "Thiếu tệp tài khoản nhân viên");
     saveFile(accounts, credentials(employees, &replacement, {}));
