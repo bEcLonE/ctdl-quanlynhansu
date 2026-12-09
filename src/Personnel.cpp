@@ -6,24 +6,28 @@
 #include <ostream>
 
 namespace {
-bool alnum(char value) noexcept {
+bool alnum(char value) noexcept 
+{
     return (value >= 'A' && value <= 'Z') || (value >= 'a' && value <= 'z')
         || (value >= '0' && value <= '9');
 }
 
-bool latinLetter(std::uint32_t code) noexcept {
+bool latinLetter(std::uint32_t code) noexcept 
+{
     return (code >= 'A' && code <= 'Z') || (code >= 'a' && code <= 'z')
         || (code >= 0xc0 && code <= 0xd6) || (code >= 0xd8 && code <= 0xf6)
         || (code >= 0xf8 && code <= 0x24f) || (code >= 0x1e00 && code <= 0x1eff);
 }
 
-bool vietnameseMark(std::uint32_t code) noexcept {
+bool vietnameseMark(std::uint32_t code) noexcept 
+{
     return code == 0x300 || code == 0x301 || code == 0x302 || code == 0x303
         || code == 0x306 || code == 0x309 || code == 0x31b || code == 0x323;
 }
 }
 
-std::string Validation::accountKey(std::string_view username) {
+std::string Validation::accountKey(std::string_view username) 
+{
     std::string result(username);
     for (auto& letter : result) {
         if (letter >= 'A' && letter <= 'Z') {
@@ -33,7 +37,8 @@ std::string Validation::accountKey(std::string_view username) {
     return result;
 }
 
-bool Validation::username(std::string_view value) {
+bool Validation::username(std::string_view value) 
+{
     if (value.empty() || value.size() > 48) {
         return false;
     }
@@ -51,7 +56,8 @@ bool Validation::username(std::string_view value) {
         || key.compare(0, 3, "lpt") == 0) && key[3] >= '0' && key[3] <= '9');
 }
 
-bool Validation::password(std::string_view value) {
+bool Validation::password(std::string_view value) 
+{
     if (value.empty() || value.size() > 128) {
         return false;
     }
@@ -63,7 +69,8 @@ bool Validation::password(std::string_view value) {
     return true;
 }
 
-bool Validation::text(std::string_view value) {
+bool Validation::text(std::string_view value) 
+{
     if (value.empty() || value.size() > 512) {
         return false;
     }
@@ -79,7 +86,8 @@ bool Validation::text(std::string_view value) {
     return nonSpace;
 }
 
-bool Validation::name(std::string_view value) {
+bool Validation::name(std::string_view value) 
+{
     if (value.empty() || value.size() > 512) {
         return false;
     }
@@ -103,11 +111,13 @@ bool Validation::name(std::string_view value) {
     return hasLetter;
 }
 
-bool Validation::phone(std::string_view value) {
+bool Validation::phone(std::string_view value) 
+{
     return value.size() == 10 && value.find_first_not_of("0123456789") == std::string_view::npos;
 }
 
-bool Validation::email(std::string_view value) {
+bool Validation::email(std::string_view value) 
+{
     const auto at = value.find('@');
     if (value.size() > 254 || at == std::string_view::npos || at == 0 || at > 64
         || value.back() == '.' || value[at - 1] == '.' || value.front() == '.'
@@ -142,12 +152,14 @@ bool Validation::email(std::string_view value) {
     return false;
 }
 
-void User::swapAccount(User& other) noexcept {
+void User::swapAccount(User& other) noexcept 
+{
     username_.swap(other.username_);
     password_.swap(other.password_);
 }
 
-void Employee::setField(ProfileField field, std::string value) {
+void Employee::setField(ProfileField field, std::string value) 
+{
     switch (field) {
     case ProfileField::Name:
         if (!Validation::name(value)) {
@@ -177,7 +189,8 @@ void Employee::setField(ProfileField field, std::string value) {
     throw std::invalid_argument("Trường hồ sơ không hợp lệ.");
 }
 
-void Employee::swap(Employee& other) noexcept {
+void Employee::swap(Employee& other) noexcept 
+{
     swapAccount(other);
     name_.swap(other.name_);
     address_.swap(other.address_);
@@ -185,7 +198,8 @@ void Employee::swap(Employee& other) noexcept {
     email_.swap(other.email_);
 }
 
-std::istream& operator>>(std::istream& input, Employee& employee) {
+std::istream& operator>>(std::istream& input, Employee& employee)
+{
     Employee candidate(employee);
     for (const auto field : {ProfileField::Name, ProfileField::Address, ProfileField::Phone,
                              ProfileField::Email}) {
@@ -208,7 +222,8 @@ std::istream& operator>>(std::istream& input, Employee& employee) {
     return input;
 }
 
-std::ostream& operator<<(std::ostream& output, const Employee& employee) {
+std::ostream& operator<<(std::ostream& output, const Employee& employee)
+{
     return output << "Username: " << employee.username() << '\n'
                   << "Họ tên: " << employee.name() << '\n'
                   << "Địa chỉ: " << employee.address() << '\n'
