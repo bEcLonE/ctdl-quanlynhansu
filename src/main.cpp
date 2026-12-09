@@ -3,7 +3,8 @@
 #include <exception>
 #include <new>
 
-int main(int argc, char* argv[]) {
+int main(int argc, char* argv[]) 
+{
     ConsoleUI ui;
     try {
         if (argc > 2) {
