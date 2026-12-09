@@ -4,7 +4,8 @@
 #include <istream>
 #include <string>
 
-inline bool readLine(std::istream& input, std::string& line) {
+inline bool readLine(std::istream& input, std::string& line) 
+{
     if (!std::getline(input, line)) {
         return false;
     }
