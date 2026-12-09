@@ -20,13 +20,15 @@ class LinkedList {
 public:
     LinkedList() = default;
 
-    LinkedList(const LinkedList& other) {
+    LinkedList(const LinkedList& other) 
+    {
         LinkedList copy;
         other.traverse([&](const T& value) { copy.insertTail(value); });
         swap(copy);
     }
 
-    LinkedList& operator=(const LinkedList& other) {
+    LinkedList& operator=(const LinkedList& other) 
+    {
         if (this != &other) {
             LinkedList copy(other);
             swap(copy);
@@ -34,9 +36,13 @@ public:
         return *this;
     }
 
-    ~LinkedList() { clear(); }
+    ~LinkedList() 
+    { 
+        clear(); 
+    }
 
-    T& insertHead(const T& value) {
+    T& insertHead(const T& value) 
+    {
         auto* node = new Node<T>(value);
         node->next_ = head_;
         head_ = node;
@@ -47,7 +53,8 @@ public:
         return node->value_;
     }
 
-    T& insertTail(const T& value) {
+    T& insertTail(const T& value) 
+    {
         auto* node = new Node<T>(value);
         if (tail_) {
             tail_->next_ = node;
@@ -59,7 +66,8 @@ public:
         return node->value_;
     }
 
-    bool removeHead() noexcept {
+    bool removeHead() noexcept 
+    {
         if (!head_) {
             return false;
         }
@@ -68,7 +76,8 @@ public:
     }
 
     template<class Predicate>
-    bool removeByKey(Predicate matches) {
+    bool removeByKey(Predicate matches) 
+    {
         Node<T>* previous = nullptr;
         for (auto* node = head_; node; node = node->next_) {
             if (matches(node->value_)) {
@@ -81,7 +90,8 @@ public:
     }
 
     template<class Predicate>
-    void removeMatching(Predicate matches) {
+    void removeMatching(Predicate matches) 
+    {
         Node<T>* previous = nullptr;
         auto* node = head_;
         while (node) {
@@ -96,7 +106,8 @@ public:
     }
 
     template<class Predicate>
-    const T* find(Predicate matches) const {
+    const T* find(Predicate matches) const 
+    {
         for (const auto* node = head_; node; node = node->next_) {
             if (matches(node->value_)) {
                 return &node->value_;
@@ -105,34 +116,50 @@ public:
         return nullptr;
     }
 
-    T* front() noexcept { return head_ ? &head_->value_ : nullptr; }
-    const T* front() const noexcept { return head_ ? &head_->value_ : nullptr; }
+    T* front() noexcept 
+    { 
+        return head_ ? &head_->value_ : nullptr; 
+    }
+    const T* front() const noexcept 
+    { 
+        return head_ ? &head_->value_ : nullptr; 
+    }
 
     template<class Visitor>
-    void traverse(Visitor visit) const {
+    void traverse(Visitor visit) const 
+    {
         for (const auto* node = head_; node; node = node->next_) {
             visit(node->value_);
         }
     }
 
     template<class Visitor>
-    void traverseMutable(Visitor visit) {
+    void traverseMutable(Visitor visit) 
+    {
         for (auto* node = head_; node; node = node->next_) {
             visit(node->value_);
         }
     }
 
-    std::size_t getSize() const noexcept { return size_; }
-    bool isEmpty() const noexcept { return !head_; }
+    std::size_t getSize() const noexcept 
+    { 
+        return size_; 
+    }
+    bool isEmpty() const noexcept 
+    { 
+        return !head_; 
+    }
 
-    void clear() noexcept {
+    void clear() noexcept 
+    {
         while (removeHead()) {
         }
     }
 
     // less must not throw while the links are being rearranged.
     template<class Less>
-    void sort(Less less) {
+    void sort(Less less) 
+    {
         static_assert(std::is_nothrow_invocable_r_v<bool, const Less&, const T&, const T&>,
                       "LinkedList::sort requires a non-throwing comparator");
         head_ = mergeSort(head_, less);
@@ -143,13 +170,15 @@ public:
     }
 
 private:
-    void swap(LinkedList& other) noexcept {
+    void swap(LinkedList& other) noexcept 
+    {
         std::swap(head_, other.head_);
         std::swap(tail_, other.tail_);
         std::swap(size_, other.size_);
     }
 
-    void unlink(Node<T>* previous, Node<T>* node) noexcept {
+    void unlink(Node<T>* previous, Node<T>* node) noexcept 
+    {
         if (previous) {
             previous->next_ = node->next_;
         } else {
@@ -163,7 +192,8 @@ private:
     }
 
     template<class Less>
-    static Node<T>* mergeSort(Node<T>* head, const Less& less) {
+    static Node<T>* mergeSort(Node<T>* head, const Less& less) 
+    {
         if (!head || !head->next_) {
             return head;
         }
