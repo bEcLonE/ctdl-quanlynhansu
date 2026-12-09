@@ -6,7 +6,8 @@
 
 class Utf8 {
 public:
-    static bool next(std::string_view value, std::size_t& offset, std::uint32_t& code) noexcept {
+    static bool next(std::string_view value, std::size_t& offset, std::uint32_t& code) noexcept 
+    {
         if (offset >= value.size()) {
             return false;
         }
@@ -34,7 +35,8 @@ public:
             && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff);
     }
 
-    static int width(std::uint32_t code) noexcept {
+    static int width(std::uint32_t code) noexcept 
+    {
         if ((code >= 0x300 && code <= 0x36f) || (code >= 0xfe00 && code <= 0xfe0f)
             || code == 0x200d) {
             return 0;
