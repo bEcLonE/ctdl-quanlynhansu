@@ -30,8 +30,14 @@ public:
     ~User() = default;
     User& operator=(const User&) = default;
 
-    const std::string& username() const noexcept { return username_; }
-    bool matchesPassword(std::string_view value) const noexcept { return password_ == value; }
+    const std::string& username() const noexcept 
+    { 
+        return username_; 
+    }
+    bool matchesPassword(std::string_view value) const noexcept 
+    { 
+        return password_ == value; 
+    }
 
 protected:
     void swapAccount(User& other) noexcept;
@@ -45,7 +51,8 @@ private:
 
 class RecoveryError : public std::exception {
 public:
-    const char* what() const noexcept override {
+    const char* what() const noexcept override 
+    {
         return "Không hoàn tác được thay đổi tệp. Hãy kiểm tra quyền và các tệp .bak.";
     }
 };
@@ -60,7 +67,9 @@ public:
     Administrator& operator=(const Administrator&) = default;
 };
 
-enum class ProfileField { Name, Address, Phone, Email };
+enum class ProfileField { 
+    Name, Address, Phone, Email 
+};
 
 class Employee : public User {
 public:
@@ -72,10 +81,22 @@ public:
     ~Employee() = default;
     Employee& operator=(const Employee&) = default;
 
-    const std::string& name() const noexcept { return name_; }
-    const std::string& address() const noexcept { return address_; }
-    const std::string& phone() const noexcept { return phone_; }
-    const std::string& email() const noexcept { return email_; }
+    const std::string& name() const noexcept 
+    { 
+        return name_; 
+    }
+    const std::string& address() const noexcept 
+    { 
+        return address_; 
+    }
+    const std::string& phone() const noexcept 
+    { 
+        return phone_; 
+    }
+    const std::string& email() const noexcept 
+    { 
+        return email_; 
+    }
     void setField(ProfileField field, std::string value);
     void swap(Employee& other) noexcept;
 
@@ -133,8 +154,14 @@ public:
     void update(std::string_view username, ProfileField field, std::string value);
     void sortByName();
     Employee readProfile(std::string_view username) const;
-    const LinkedList<Employee>& employees() const noexcept { return employees_; }
-    const AvlTree<Employee*>& index() const noexcept { return index_; }
+    const LinkedList<Employee>& employees() const noexcept 
+    { 
+        return employees_; 
+    }
+    const AvlTree<Employee*>& index() const noexcept 
+    { 
+        return index_; 
+    }
 
 private:
     friend class AuthService;
