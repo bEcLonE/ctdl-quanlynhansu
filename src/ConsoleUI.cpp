@@ -22,7 +22,8 @@ namespace {
 #ifndef _WIN32
 class TerminalMode {
 public:
-    TerminalMode() {
+    TerminalMode() 
+    {
         if (tcgetattr(STDIN_FILENO, &original_) != 0) {
             throw std::runtime_error("Không đọc được chế độ terminal.");
         }
@@ -34,7 +35,10 @@ public:
             throw std::runtime_error("Không bật được chế độ che mật khẩu.");
         }
     }
-    ~TerminalMode() { tcsetattr(STDIN_FILENO, TCSANOW, &original_); }
+    ~TerminalMode() 
+    { 
+        tcsetattr(STDIN_FILENO, TCSANOW, &original_); 
+    }
 
 private:
     termios original_{};
@@ -42,7 +46,8 @@ private:
 #endif
 
 template<class ReadKey>
-std::string masked(ReadKey readKey) {
+std::string masked(ReadKey readKey) 
+{
     std::string result;
     result.reserve(129);
     std::size_t overflow = 0;
@@ -79,7 +84,8 @@ std::string masked(ReadKey readKey) {
     }
 }
 
-int cellWidth(std::string_view value) {
+int cellWidth(std::string_view value) 
+{
     int width = 0;
     std::size_t offset = 0;
     while (offset < value.size()) {
@@ -90,7 +96,8 @@ int cellWidth(std::string_view value) {
     return width;
 }
 
-std::string fit(std::string_view value, int limit, bool center = false) {
+std::string fit(std::string_view value, int limit, bool center = false) 
+{
     const bool shortened = cellWidth(value) > limit;
     const int dots = shortened ? std::min(3, limit) : 0;
     std::size_t offset = 0;
@@ -111,7 +118,8 @@ std::string fit(std::string_view value, int limit, bool center = false) {
         + std::string(dots, '.') + std::string(padding - left, ' ');
 }
 
-void rule(int width, std::string_view left, std::string_view right) {
+void rule(int width, std::string_view left, std::string_view right) 
+{
     std::cout << left;
     for (int i = 0; i < width; ++i) {
         std::cout << "═";
@@ -119,11 +127,13 @@ void rule(int width, std::string_view left, std::string_view right) {
     std::cout << right << '\n';
 }
 
-std::string promptFor(std::string_view label, int columns) {
+std::string promptFor(std::string_view label, int columns) 
+{
     return "  " + fit(label, std::clamp(columns - 5, 1, 22)) + ": ";
 }
 
-constexpr std::string_view LOGO[] = {
+constexpr std::string_view LOGO[] = 
+{
     "++====================================================================================++",
     "||  ▄█████▄ ▄▄ ▄▄  ▄▄▄  ▄▄  ▄▄   ▄▄  ▄▄ ▄▄   ▄▄  ▄▄ ▄▄ ▄▄  ▄▄▄  ▄▄  ▄▄    ▄▄▄▄ ▄▄ ▄▄  ||",
     "||  ██ ▄ ██ ██ ██ ██▀██ ███▄██   ██  ▀███▀   ███▄██ ██▄██ ██▀██ ███▄██   ███▄▄ ██ ██  ||",
@@ -134,7 +144,8 @@ constexpr std::string_view LOGO[] = {
 constexpr int LOGO_WIDTH = 88;
 }
 
-ConsoleUI::ConsoleUI() {
+ConsoleUI::ConsoleUI() 
+{
 #ifdef _WIN32
     input_ = GetStdHandle(STD_INPUT_HANDLE);
     output_ = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -154,7 +165,8 @@ ConsoleUI::ConsoleUI() {
 #endif
 }
 
-ConsoleUI::~ConsoleUI() {
+ConsoleUI::~ConsoleUI() 
+{
 #ifdef _WIN32
     if (interactiveOutput_) {
         std::cout.flush();
@@ -167,7 +179,8 @@ ConsoleUI::~ConsoleUI() {
 #endif
 }
 
-bool ConsoleUI::interactive() const noexcept {
+bool ConsoleUI::interactive() const noexcept 
+{
 #ifdef _WIN32
     return interactiveInput_ && interactiveOutput_;
 #else
@@ -175,7 +188,8 @@ bool ConsoleUI::interactive() const noexcept {
 #endif
 }
 
-int ConsoleUI::columns() const noexcept {
+int ConsoleUI::columns() const noexcept 
+{
 #ifdef _WIN32
     CONSOLE_SCREEN_BUFFER_INFO info{};
     if (interactiveOutput_ && GetConsoleScreenBufferInfo(output_, &info)) {
@@ -190,7 +204,8 @@ int ConsoleUI::columns() const noexcept {
     return 100;
 }
 
-void ConsoleUI::color(Tone tone) const {
+void ConsoleUI::color(Tone tone) const 
+{
 #ifdef _WIN32
     if (interactiveOutput_) {
         constexpr WORD PALETTE[] = {0, 9, 11, 15, 10, 14, 12};
@@ -206,7 +221,8 @@ void ConsoleUI::color(Tone tone) const {
 #endif
 }
 
-void ConsoleUI::clearScreen() const {
+void ConsoleUI::clearScreen() const 
+{
 #ifdef _WIN32
     if (!interactiveOutput_) {
         std::cout << '\n';
@@ -234,7 +250,8 @@ void ConsoleUI::clearScreen() const {
     std::cout << "\x1b[2J\x1b[H" << std::flush;
 }
 
-void ConsoleUI::mainMenu() const {
+void ConsoleUI::mainMenu() const 
+{
     clearScreen();
     const int available = columns() - 1;
     if (available >= LOGO_WIDTH) {
@@ -257,13 +274,14 @@ void ConsoleUI::mainMenu() const {
     menu("ĐĂNG NHẬP", {"[1] Quản trị viên", "[2] Nhân viên", "[0] Thoát chương trình"});
 }
 
-void ConsoleUI::page(std::string_view title) const {
+void ConsoleUI::page(std::string_view title) const 
+{
     clearScreen();
     menu(title, {});
 }
 
-void ConsoleUI::menu(std::string_view title,
-                     std::initializer_list<std::string_view> options) const {
+void ConsoleUI::menu(std::string_view title, std::initializer_list<std::string_view> options) const 
+{
     const int inner = std::max(1, std::min(52, columns() - 3));
     const std::string margin(std::max(0, (columns() - inner - 3) / 2), ' ');
     color(Tone::Cyan);
@@ -287,23 +305,35 @@ void ConsoleUI::menu(std::string_view title,
     std::cout << '\n';
 }
 
-void ConsoleUI::pauseScreen() const {
+void ConsoleUI::pauseScreen() const 
+{
     if (interactive()) {
         line("Nhấn Enter để quay lại");
     }
 }
 
-void ConsoleUI::status(Tone tone, std::string_view label, std::string_view value) const {
+void ConsoleUI::status(Tone tone, std::string_view label, std::string_view value) const 
+{
     color(tone);
     std::cout << '[' << label << "] " << value << '\n';
     color(Tone::Default);
 }
 
-void ConsoleUI::success(std::string_view value) const { status(Tone::Green, "THÀNH CÔNG", value); }
-void ConsoleUI::error(std::string_view value) const { status(Tone::Red, "LỖI", value); }
-void ConsoleUI::warning(std::string_view value) const { status(Tone::Yellow, "CẢNH BÁO", value); }
+void ConsoleUI::success(std::string_view value) const 
+{ 
+    status(Tone::Green, "THÀNH CÔNG", value); 
+}
+void ConsoleUI::error(std::string_view value) const 
+{ 
+    status(Tone::Red, "LỖI", value); 
+}
+void ConsoleUI::warning(std::string_view value) const 
+{ 
+    status(Tone::Yellow, "CẢNH BÁO", value); 
+}
 
-std::string ConsoleUI::line(std::string_view prompt) const {
+std::string ConsoleUI::line(std::string_view prompt) const 
+{
     std::cout << promptFor(prompt, columns()) << std::flush;
 #ifdef _WIN32
     if (interactiveInput_) {
@@ -348,7 +378,8 @@ std::string ConsoleUI::line(std::string_view prompt) const {
     return result;
 }
 
-std::string ConsoleUI::password(std::string_view prompt) const {
+std::string ConsoleUI::password(std::string_view prompt) const 
+{
 #ifdef _WIN32
     if (interactiveInput_) {
         std::cout << promptFor(prompt, columns()) << std::flush;
@@ -383,7 +414,8 @@ std::string ConsoleUI::password(std::string_view prompt) const {
     return result;
 }
 
-int ConsoleUI::choice(int minimum, int maximum, bool retry) const {
+int ConsoleUI::choice(int minimum, int maximum, bool retry) const 
+{
     for (;;) {
         const auto input = line("Nhập lựa chọn");
         int value = 0;
@@ -399,7 +431,8 @@ int ConsoleUI::choice(int minimum, int maximum, bool retry) const {
     }
 }
 
-bool ConsoleUI::confirm(std::string_view prompt, bool retry) const {
+bool ConsoleUI::confirm(std::string_view prompt, bool retry) const 
+{
     for (;;) {
         color(Tone::Yellow);
         const auto result = line(prompt);
@@ -418,7 +451,8 @@ bool ConsoleUI::confirm(std::string_view prompt, bool retry) const {
 }
 
 
-void ConsoleUI::employeeTable(const LinkedList<Employee>& employees) const {
+void ConsoleUI::employeeTable(const LinkedList<Employee>& employees) const 
+{
     if (employees.isEmpty()) {
         warning("Danh sách nhân viên đang rỗng.");
         return;
@@ -489,7 +523,8 @@ void ConsoleUI::employeeTable(const LinkedList<Employee>& employees) const {
     color(Tone::Default);
 }
 
-void ConsoleUI::show(const Employee& employee) const {
+void ConsoleUI::show(const Employee& employee) const 
+{
     std::cout << '\n';
     const int width = std::max(2, std::min(68, columns() - 5));
     const auto row = [&](std::string_view value, bool title = false) {
@@ -533,6 +568,7 @@ void ConsoleUI::show(const Employee& employee) const {
     color(Tone::Default);
 }
 
-void ConsoleUI::message(std::string_view message) const {
+void ConsoleUI::message(std::string_view message) const 
+{
     std::cout << message << '\n';
 }
