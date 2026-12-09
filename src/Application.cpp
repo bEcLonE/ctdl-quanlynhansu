@@ -21,7 +21,8 @@ std::optional<ProfileField> selectField(const ConsoleUI& ui) {
 Application::Application(ConsoleUI& ui, std::filesystem::path directory)
     : ui_(ui), files_(std::move(directory)), employees_(files_), auth_(files_, employees_) {}
 
-void Application::run() {
+void Application::run() 
+{
     for (;;) {
         ui_.mainMenu();
         const auto option = ui_.choice(0, 2);
@@ -34,7 +35,8 @@ void Application::run() {
     }
 }
 
-bool Application::login(bool administrator) {
+bool Application::login(bool administrator) 
+{
     ui_.page(administrator ? "ĐĂNG NHẬP QUẢN TRỊ VIÊN" : "ĐĂNG NHẬP NHÂN VIÊN");
     ui_.message("Nhấn Enter ở Username để quay lại.");
     constexpr int MAX_ATTEMPTS = 3;
@@ -82,7 +84,8 @@ bool Application::login(bool administrator) {
     return administrator;
 }
 
-void Application::adminMenu() {
+void Application::adminMenu() 
+{
     for (;;) {
         ui_.clearScreen();
         ui_.menu("QUẢN TRỊ VIÊN",
@@ -124,7 +127,8 @@ void Application::adminMenu() {
     }
 }
 
-void Application::employeeMenu(std::string username) {
+void Application::employeeMenu(std::string username) 
+{
     for (;;) {
         ui_.clearScreen();
         ui_.menu("NHÂN VIÊN", {"[1] Xem thông tin cá nhân", "[2] Đổi mật khẩu", "[3] Đăng xuất"});
@@ -149,7 +153,8 @@ void Application::employeeMenu(std::string username) {
     }
 }
 
-void Application::changePassword(std::string_view username) {
+void Application::changePassword(std::string_view username) 
+{
     const auto current = ui_.password("Mật khẩu hiện tại");
     ui_.message("Mật khẩu từ 6 ký tự.");
     auto next = ui_.password("Mật khẩu mới");
@@ -162,7 +167,8 @@ void Application::changePassword(std::string_view username) {
     ui_.success("Đã đổi mật khẩu.");
 }
 
-void Application::addEmployee() {
+void Application::addEmployee() 
+{
     ui_.page("THÊM NHÂN VIÊN");
     const auto username = ui_.line("Username");
     if (!Validation::username(username)) {
@@ -181,7 +187,8 @@ void Application::addEmployee() {
     ui_.message(std::string("Mật khẩu mặc định: ") + Employee::DEFAULT_PASSWORD);
 }
 
-void Application::deleteEmployee() {
+void Application::deleteEmployee() 
+{
     ui_.page("XÓA NHÂN VIÊN");
     const auto username = ui_.line("Username cần xóa");
     const auto* employee = employees_.findEmployee(username);
@@ -197,7 +204,8 @@ void Application::deleteEmployee() {
     ui_.success("Đã xóa nhân viên.");
 }
 
-void Application::showEmployee(const Employee* employee) const {
+void Application::showEmployee(const Employee* employee) const 
+{
     if (employee) {
         ui_.show(*employee);
     } else {
@@ -205,7 +213,8 @@ void Application::showEmployee(const Employee* employee) const {
     }
 }
 
-void Application::listEmployees() const {
+void Application::listEmployees() const 
+{
     ui_.page("DANH SÁCH NHÂN VIÊN");
     ui_.employeeTable(employees_.employees());
 }
