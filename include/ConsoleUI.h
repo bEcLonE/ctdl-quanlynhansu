@@ -32,7 +32,9 @@ public:
     void warning(std::string_view message) const;
 
 private:
-    enum class Tone { Default, Blue, Cyan, White, Green, Yellow, Red };
+    enum class Tone { 
+        Default, Blue, Cyan, White, Green, Yellow, Red 
+    };
     int columns() const noexcept;
     bool interactive() const noexcept;
     void status(Tone tone, std::string_view label, std::string_view message) const;
