@@ -20,11 +20,13 @@ class AvlTree {
     using Link = std::unique_ptr<Entry>;
 
 public:
-    bool insert(std::string_view key, const T& value) {
+    bool insert(std::string_view key, const T& value) 
+    {
         return insert(root_, key, value);
     }
 
-    const T* search(std::string_view key) const noexcept {
+    const T* search(std::string_view key) const noexcept 
+    {
         auto* entry = root_.get();
         while (entry && key != entry->key_) {
             entry = key < entry->key_ ? entry->left_.get() : entry->right_.get();
@@ -32,35 +34,56 @@ public:
         return entry ? &entry->value_ : nullptr;
     }
 
-    bool remove(std::string_view key) noexcept { return remove(root_, key); }
+    bool remove(std::string_view key) noexcept 
+    { 
+        return remove(root_, key); 
+    }
 
     template<class Visitor>
-    void inorder(Visitor visit) const { traverse(root_.get(), visit, Order::In); }
+    void inorder(Visitor visit) const 
+    { 
+        traverse(root_.get(), visit, Order::In); 
+    }
 
     template<class Visitor>
-    void preorder(Visitor visit) const { traverse(root_.get(), visit, Order::Pre); }
+    void preorder(Visitor visit) const 
+    { 
+        traverse(root_.get(), visit, Order::Pre); 
+    }
 
     template<class Visitor>
-    void postorder(Visitor visit) const { traverse(root_.get(), visit, Order::Post); }
+    void postorder(Visitor visit) const 
+    { 
+        traverse(root_.get(), visit, Order::Post); 
+    }
 
-    void clear() noexcept { root_.reset(); }
+    void clear() noexcept 
+    { 
+        root_.reset(); 
+    }
 
 private:
     enum class Order { In, Pre, Post };
 
-    static int height(const Link& entry) noexcept { return entry ? entry->height_ : 0; }
+    static int height(const Link& entry) noexcept 
+    { 
+        return entry ? entry->height_ : 0; 
+    }
 
-    static void refresh(Entry& entry) noexcept {
+    static void refresh(Entry& entry) noexcept 
+    {
         const int left = height(entry.left_);
         const int right = height(entry.right_);
         entry.height_ = 1 + (left > right ? left : right);
     }
 
-    static int balance(const Link& entry) noexcept {
+    static int balance(const Link& entry) noexcept 
+    {
         return height(entry->left_) - height(entry->right_);
     }
 
-    static void rotateLeft(Link& root) noexcept {
+    static void rotateLeft(Link& root) noexcept 
+    {
         auto pivot = std::move(root->right_);
         root->right_ = std::move(pivot->left_);
         refresh(*root);
@@ -69,7 +92,8 @@ private:
         root = std::move(pivot);
     }
 
-    static void rotateRight(Link& root) noexcept {
+    static void rotateRight(Link& root) noexcept 
+    {
         auto pivot = std::move(root->left_);
         root->left_ = std::move(pivot->right_);
         refresh(*root);
@@ -78,7 +102,8 @@ private:
         root = std::move(pivot);
     }
 
-    static void rebalance(Link& root) noexcept {
+    static void rebalance(Link& root) noexcept 
+    {
         if (!root) {
             return;
         }
@@ -96,7 +121,8 @@ private:
         }
     }
 
-    static bool insert(Link& root, std::string_view key, const T& value) {
+    static bool insert(Link& root, std::string_view key, const T& value) 
+    {
         if (!root) {
             root = std::make_unique<Entry>(key, value);
             return true;
@@ -109,7 +135,8 @@ private:
         return inserted;
     }
 
-    static Link detachMin(Link& root) noexcept {
+    static Link detachMin(Link& root) noexcept 
+    {
         if (!root->left_) {
             auto minimum = std::move(root);
             root = std::move(minimum->right_);
@@ -120,7 +147,8 @@ private:
         return minimum;
     }
 
-    static bool remove(Link& root, std::string_view key) noexcept {
+    static bool remove(Link& root, std::string_view key) noexcept 
+    {
         if (!root) {
             return false;
         }
@@ -142,7 +170,8 @@ private:
     }
 
     template<class Visitor>
-    static void traverse(const Entry* entry, Visitor& visit, Order order) {
+    static void traverse(const Entry* entry, Visitor& visit, Order order) 
+    {
         if (!entry) {
             return;
         }
