@@ -1,0 +1,19 @@
+# Format convention: one statement per line, braces attached to the control line.
+BasedOnStyle: LLVM
+Language: Cpp
+Standard: c++17
+IndentWidth: 4
+TabWidth: 4
+UseTab: Always
+BreakBeforeBraces: Attach
+IndentCaseLabels: true
+AllowShortBlocksOnASingleLine: Never
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortLambdasOnASingleLine: None
+SpaceBeforeParens: ControlStatements
+ColumnLimit: 120
+SortIncludes: Never
+ReflowComments: false

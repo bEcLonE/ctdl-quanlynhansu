@@ -1,12 +1,16 @@
 #include "Personnel.h"
+#include "Counted.h"
+#include "TestDir.h"
 #include "Queue.h"
 #include "Stack.h"
 #include "Utf8.h"
 
-#include <chrono>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <filesystem>
+#include <string>
+#include <string_view>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -16,273 +20,383 @@
 namespace fs = std::filesystem;
 
 namespace {
-void check(bool condition, const char* description) {
-    if (!condition) {
-        throw std::runtime_error(description);
-    }
-}
+	/**********************************************************
+	 * @Description Dừng phép thử khi điều kiện không thỏa.
+	 **********************************************************/
+	void check(bool bCondition, const char* szDescription) {
+		if (!bCondition) {
+			throw std::runtime_error(szDescription);
+		}
+	}
 
-template<class Action>
-void expectFailure(Action action, const char* description) {
-    try {
-        action();
-    } catch (const std::exception&) {
-        return;
-    }
-    throw std::runtime_error(description);
-}
+	/**********************************************************
+	 * @Description Xác nhận một hành động phải ném std::exception.
+	 **********************************************************/
+	template<class Action>
+	void expectFailure(Action fnAction, const char* szDescription) {
+		try {
+			fnAction();
+		} catch (const std::exception&) {
+			return;
+		}
+		throw std::runtime_error(szDescription);
+	}
 
-class Counted {
-public:
-    Counted() { ++live_; }
-    Counted(const Counted&) {
-        if (copiesBeforeFailure_ == 0) {
-            throw std::bad_alloc{};
-        }
-        --copiesBeforeFailure_;
-        ++live_;
-    }
-    ~Counted() { --live_; }
-    static int live_;
-    static int copiesBeforeFailure_;
-};
+	/**********************************************************
+	 * @Description Ghi dữ liệu mẫu cho phép thử tệp.
+	 **********************************************************/
+	void writeFixture(const fs::path& oPath, const std::string& strContent) {
+		std::ofstream oFile(oPath, std::ios::binary);
+		oFile << strContent;
+		oFile.close();
+		check(static_cast<bool>(oFile), "write fixture");
+	}
 
-int Counted::live_ = 0;
-int Counted::copiesBeforeFailure_ = 10;
+	/**********************************************************
+	 * @Description Tạo nhân viên có hồ sơ hợp lệ cho kiểm thử.
+	 * @return Nhân viên có thông tin hồ sơ hợp lệ và mật khẩu mặc định.
+	 **********************************************************/
+	Employee createTestEmployee(const std::string& strUsername, const std::string& strName) {
+		Employee oEmployee(strUsername, Employee::DEFAULT_PASSWORD);
+		oEmployee.setField(ProfileField::NAME, strName);
+		oEmployee.setField(ProfileField::ADDRESS, "Hà Nội");
+		oEmployee.setField(ProfileField::PHONE, "0901234567");
+		oEmployee.setField(ProfileField::EMAIL, "hr@example.com");
+		return oEmployee;
+	}
 
-class TestDir {
-public:
-    TestDir()
-        : path(fs::temp_directory_path() / ("ctdl-unit-" + std::to_string(
-              std::chrono::steady_clock::now().time_since_epoch().count()))) {
-        check(fs::create_directory(path), "create fixture");
-    }
-    ~TestDir() {
-        std::error_code ignored;
-        fs::remove_all(path, ignored);
-    }
-    fs::path path;
-};
+	/**********************************************************
+	 * @Description Kiểm tra sao chép, tìm kiếm và sắp xếp LinkedList.
+	 **********************************************************/
+	void testLinkedListOperations() {
+		LinkedList<int> oListValues;
+		oListValues.insertTail(3);
+		auto& oStable = oListValues.insertHead(2);
+		oListValues.insertTail(1);
+		LinkedList<int> oListCopy(oListValues);
+		LinkedList<int> oListAssigned;
+		oListAssigned = oListValues;
+		const auto& oAlias = oListAssigned;
+		oListAssigned = oAlias;
+		oListValues.sort([](int iA, int iB) noexcept {
+			return iA < iB;
+		});
+		check(*oListValues.getFront() == 1 && *oListCopy.getFront() == 2 && *oListAssigned.getFront() == 2,
+			"deep copies and sort");
+		check(oListValues.find([](int iValue) {
+			return iValue == 2;
+		}) == &oStable, "sort preserves nodes");
+		check(oListValues.removeByKey([](int iValue) {
+			return iValue == 3;
+		}), "remove tail");
+		oListValues.insertTail(4);
+		int iOrder = 0;
+		oListValues.traverse([&](int iValue) {
+			iOrder = iOrder * 10 + iValue;
+		});
+		check(iOrder == 124 && oListValues.getSize() == 3, "tail maintained");
+		oListValues.clear();
+		check(oListValues.isEmpty() && !oListValues.removeHead(), "empty operations");
+	}
 
-void write(const fs::path& path, const std::string& content) {
-    std::ofstream file(path, std::ios::binary);
-    file << content;
-    file.close();
-    check(static_cast<bool>(file), "write fixture");
-}
+	/**********************************************************
+	 * @Description Kiểm tra LIFO và FIFO của Stack/Queue.
+	 **********************************************************/
+	void testStackAndQueue() {
+		Stack<int> oStackValues;
+		Queue<int> oQueueValues;
+		for (int iValue : {1, 2, 3}) {
+			oStackValues.push(iValue);
+			oQueueValues.enqueue(iValue);
+		}
+		check(*oStackValues.peek() == 3 && oStackValues.pop() && *oStackValues.peek() == 2, "LIFO");
+		oQueueValues.removeMatching([](int iValue) {
+			return iValue == 2;
+		});
+		check(*oQueueValues.getFront() == 1 && oQueueValues.dequeue() && *oQueueValues.getFront() == 3, "FIFO");
+		oStackValues.clear();
+		oQueueValues.clear();
+		check(oStackValues.isEmpty() && oQueueValues.isEmpty() && !oStackValues.pop() && !oQueueValues.dequeue(), "empty adapters");
+	}
 
-Employee person(const std::string& username, const std::string& name) {
-    Employee employee(username, Employee::DEFAULT_PASSWORD);
-    employee.setField(ProfileField::Name, name);
-    employee.setField(ProfileField::Address, "Hà Nội");
-    employee.setField(ProfileField::Phone, "0901234567");
-    employee.setField(ProfileField::Email, "hr@example.com");
-    return employee;
-}
+	/**********************************************************
+	 * @Description Kiểm tra dọn dẹp bộ nhớ khi sao chép thất bại.
+	 **********************************************************/
+	void testLinkedListExceptionSafety() {
+		{
+			Counted oItem;
+			LinkedList<Counted> oListSource;
+			oListSource.insertTail(oItem);
+			oListSource.insertTail(oItem);
+			LinkedList<Counted> oListDestination;
+			oListDestination.insertTail(oItem);
+			Counted::_iCopiesBeforeFailure = 1;
+			expectFailure([&] {
+				LinkedList<Counted> oFailed(oListSource);
+			}, "copy should throw");
+			check(Counted::_iLive == 4, "copy constructor cleans partial allocation");
+			Counted::_iCopiesBeforeFailure = 1;
+			expectFailure([&] {
+				oListDestination = oListSource;
+			}, "assignment should throw");
+			check(Counted::_iLive == 4 && oListDestination.getSize() == 1, "strong copy assignment");
+		}
+		check(Counted::_iLive == 0, "all tracked values destroyed");
+	}
 
-void listAndAdapters() {
-    LinkedList<int> list;
-    list.insertTail(3);
-    auto& stable = list.insertHead(2);
-    list.insertTail(1);
-    LinkedList<int> copy(list);
-    LinkedList<int> assigned;
-    assigned = list;
-    const auto& alias = assigned;
-    assigned = alias;
-    list.sort([](int a, int b) noexcept { return a < b; });
-    check(*list.front() == 1 && *copy.front() == 2 && *assigned.front() == 2,
-          "deep copies and sort");
-    check(list.find([](int value) { return value == 2; }) == &stable, "sort preserves nodes");
-    check(list.removeByKey([](int value) { return value == 3; }), "remove tail");
-    list.insertTail(4);
-    int order = 0;
-    list.traverse([&](int value) { order = order * 10 + value; });
-    check(order == 124 && list.getSize() == 3, "tail maintained");
-    list.clear();
-    check(list.isEmpty() && !list.removeHead(), "empty operations");
+	/**********************************************************
+	 * @Description Chạy nhóm kiểm thử cấu trúc dữ liệu tuyến tính.
+	 **********************************************************/
+	void testListAndAdapters() {
+		testLinkedListOperations();
+		testStackAndQueue();
+		testLinkedListExceptionSafety();
+	}
 
-    Stack<int> stack;
-    Queue<int> queue;
-    for (int value : {1, 2, 3}) {
-        stack.push(value);
-        queue.enqueue(value);
-    }
-    check(*stack.peek() == 3 && stack.pop() && *stack.peek() == 2, "LIFO");
-    queue.removeMatching([](int value) { return value == 2; });
-    check(*queue.front() == 1 && queue.dequeue() && *queue.front() == 3, "FIFO");
-    stack.clear();
-    queue.clear();
-    check(stack.isEmpty() && queue.isEmpty() && !stack.pop() && !queue.dequeue(), "empty adapters");
+	/**********************************************************
+	 * @Description Kiểm tra xoay AVL và ba thứ tự duyệt.
+	 **********************************************************/
+	void testAvlRotations() {
+		AvlTree<int> oTreeValues;
+		for (const auto* szSequence : {"321", "123", "312", "132"}) {
+			oTreeValues.clear();
+			for (const char cChar : std::string_view(szSequence)) {
+				check(oTreeValues.insert(std::string(1, cChar), cChar - '0'), "unique AVL insert");
+			}
+			check(!oTreeValues.insert("2", 9) && *oTreeValues.search("2") == 2, "duplicate AVL insert");
+			std::string strPre;
+			std::string strIn;
+			std::string strPost;
+			oTreeValues.traversePreOrder([&](const auto& strKey, int) {
+				strPre += strKey;
+			});
+			oTreeValues.traverseInOrder([&](const auto& strKey, int) {
+				strIn += strKey;
+			});
+			oTreeValues.traversePostOrder([&](const auto& strKey, int) {
+				strPost += strKey;
+			});
+			check(strPre == "213" && strIn == "123" && strPost == "132", "AVL rotation and traversal");
+			check(oTreeValues.remove("2") && !oTreeValues.remove("2") && oTreeValues.search("1") && oTreeValues.search("3"),
+				"remove node with two children");
+		}
+	}
 
-    {
-        Counted item;
-        LinkedList<Counted> source;
-        source.insertTail(item);
-        source.insertTail(item);
-        LinkedList<Counted> destination;
-        destination.insertTail(item);
-        Counted::copiesBeforeFailure_ = 1;
-        expectFailure([&] { LinkedList<Counted> failed(source); }, "copy should throw");
-        check(Counted::live_ == 4, "copy constructor cleans partial allocation");
-        Counted::copiesBeforeFailure_ = 1;
-        expectFailure([&] { destination = source; }, "assignment should throw");
-        check(Counted::live_ == 4 && destination.getSize() == 1, "strong copy assignment");
-    }
-    check(Counted::live_ == 0, "all tracked values destroyed");
-}
+	/**********************************************************
+	 * @Description Kiểm tra cân bằng AVL khi thêm và xóa hàng loạt.
+	 **********************************************************/
+	void testAvlBulkOperations() {
+		AvlTree<int> oTreeValues;
+		for (int iIndex = 1000; iIndex < 1500; ++iIndex) {
+			oTreeValues.insert(std::to_string(iIndex), iIndex);
+		}
+		for (int iIndex = 1000; iIndex < 1500; iIndex += 2) {
+			check(oTreeValues.remove(std::to_string(iIndex)), "remove from large AVL");
+		}
+		int iExpected = 1001;
+		oTreeValues.traverseInOrder([&](const auto&, int iValue) {
+			check(iValue == iExpected, "AVL order after deletions");
+			iExpected += 2;
+		});
+		check(iExpected == 1501, "remaining AVL nodes");
+	}
 
-void treeAndUnicode() {
-    AvlTree<int> tree;
-    for (const auto* sequence : {"321", "123", "312", "132"}) {
-        tree.clear();
-        for (const char ch : std::string_view(sequence)) {
-            check(tree.insert(std::string(1, ch), ch - '0'), "unique AVL insert");
-        }
-        check(!tree.insert("2", 9) && *tree.search("2") == 2, "duplicate AVL insert");
-        std::string pre;
-        std::string in;
-        std::string post;
-        tree.preorder([&](const auto& key, int) { pre += key; });
-        tree.inorder([&](const auto& key, int) { in += key; });
-        tree.postorder([&](const auto& key, int) { post += key; });
-        check(pre == "213" && in == "123" && post == "132", "AVL rotation and traversal");
-        check(tree.remove("2") && !tree.remove("2") && tree.search("1") && tree.search("3"),
-              "remove node with two children");
-    }
-    tree.clear();
-    for (int i = 1000; i < 1500; ++i) {
-        tree.insert(std::to_string(i), i);
-    }
-    for (int i = 1000; i < 1500; i += 2) {
-        check(tree.remove(std::to_string(i)), "remove from large AVL");
-    }
-    int expected = 1001;
-    tree.inorder([&](const auto&, int value) {
-        check(value == expected, "AVL order after deletions");
-        expected += 2;
-    });
-    check(expected == 1501, "remaining AVL nodes");
-    check(Validation::text("Nguyễn") && Validation::text("A\xcc\x81")
-          && !Validation::text("\xc0\xaf"), "UTF-8 text validation");
-    check(Utf8::width(0x1ec5) == 1 && Utf8::width(0x301) == 0
-          && Utf8::width(0x754c) == 2, "Unicode column width");
-    for (const auto* name : {"", "../name", "CON", "lPt2", "Employees", "Administrators"}) {
-        check(!Validation::username(name), "reject invalid username");
-    }
-    check(!Validation::email("a@bad_.com") && !Validation::email("a@foo..com")
-          && !Validation::phone("abcdefg"), "reject malformed contact details");
-}
+	/**********************************************************
+	 * @Description Kiểm tra ký tự Unicode, username và dữ liệu liên hệ.
+	 **********************************************************/
+	void testUnicodeAndValidation() {
+		check(Validation::isValidText("Nguyễn") && Validation::isValidText("A\xcc\x81")
+			&& !Validation::isValidText("\xc0\xaf"), "UTF-8 text validation");
+		check(Utf8::getWidth(0x1ec5) == 1 && Utf8::getWidth(0x301) == 0
+			&& Utf8::getWidth(0x754c) == 2, "Unicode column width");
+		for (const auto* szUsername : {"", "../name", "CON", "lPt2", "Employees", "Administrators"}) {
+			check(!Validation::isValidUsername(szUsername), "reject invalid username");
+		}
+		check(!Validation::isValidEmail("a@bad_.com") && !Validation::isValidEmail("a@foo..com")
+			&& !Validation::isValidPhone("abcdefg"), "reject malformed contact details");
+	}
 
-void services() {
-    TestDir dir;
-    const auto credentials = dir.path / "Employees.txt";
-    write(dir.path / "Administrators.txt", "admin1 P1\r\nadmin2 P2\r\nadmin3 P3\r\n");
-    write(credentials, "");
-    {
-        FileManager files(dir.path);
-        expectFailure([&] { FileManager second(dir.path); }, "data lock must exclude writers");
-        EmployeeService employees(files);
-        AuthService auth(files, employees);
-        check(auth.authenticateAdmin("ADMIN2", "P2") && !auth.authenticateAdmin("admin2", "P1"),
-              "admin authentication");
-        employees.add(person("lan", "Lan"));
-        employees.add(person("anh", "Anh"));
-        const auto* lan = employees.findEmployee("LAN");
-        check(lan && lan == employees.linearSearch("lan"), "AVL and linear agree");
-        expectFailure([&] { employees.add(person("LAN", "Khác")); }, "reject case duplicate");
-        expectFailure([&] { employees.remove("missing"); }, "reject missing removal");
-        employees.sortByName();
-        check(employees.employees().front()->username() == "anh" && employees.findEmployee("lan") == lan,
-              "list sort preserves AVL pointers");
-        employees.update("lan", ProfileField::Name, "Nguyễn Lan");
-        employees.update("lan", ProfileField::Address, "Đà Nẵng");
-        employees.update("lan", ProfileField::Phone, "0912345678");
-        employees.update("lan", ProfileField::Email, "lan@example.vn");
-        const auto saved = employees.readProfile("lan");
-        check(saved.name() == "Nguyễn Lan" && saved.address() == "Đà Nẵng"
-              && saved.phone() == "0912345678" && saved.email() == "lan@example.vn", "saved fields");
-        expectFailure([&] { employees.update("lan", ProfileField::Email, "bad"); }, "reject bad update");
-        check(employees.readProfile("lan").email() == "lan@example.vn", "invalid update keeps file");
-        check(auth.authenticateEmployee("lan", "111111") == lan
-              && !auth.authenticateEmployee("lan", "wrong") && !auth.authenticateEmployee("admin2", "P2")
-              && !auth.authenticateAdmin("lan", "111111"), "role and employee authentication");
-        expectFailure([&] { auth.changePassword("lan", "bad", "First!", "First!"); }, "current required");
-        expectFailure([&] { auth.changePassword("lan", "111111", "First!", "Other!"); }, "confirm required");
-        auth.changePassword("lan", "111111", "First!", "First!");
-        expectFailure([&] { auth.changePassword("lan", "First!", "111111", "111111"); }, "default reserved");
-        auth.changePassword("lan", "First!", "Second!", "Second!");
+	/**********************************************************
+	 * @Description Chạy các kiểm thử cây AVL và UTF-8.
+	 **********************************************************/
+	void testTreeAndUnicode() {
+		testAvlRotations();
+		testAvlBulkOperations();
+		testUnicodeAndValidation();
+	}
 
-        const auto pendingProfile = dir.path / "lan.txt.tmp";
-        write(pendingProfile, "unfinished write");
-        expectFailure([&] { employees.update("lan", ProfileField::Email, "new@example.vn"); },
-                      "do not overwrite a pending profile");
-        check(fs::exists(pendingProfile) && lan->email() == "lan@example.vn"
-              && employees.readProfile("lan").email() == "lan@example.vn",
-              "failed profile save preserves memory and both files");
-        fs::remove(pendingProfile);
+	/**********************************************************
+	 * @Description Kiểm tra xác thực quản trị, tạo, sửa, sắp xếp và tìm nhân viên.
+	 * @return Con trỏ nhân viên 'lan' để kiểm tra dữ liệu ổn định qua các thao tác.
+	 **********************************************************/
+	const Employee* testServiceCrud(EmployeeService& oEmployeeService, AuthService& oAuth) {
+		check(oAuth.authenticateAdmin("ADMIN2", "P2") && !oAuth.authenticateAdmin("admin2", "P1"),
+			"admin authentication");
+		oEmployeeService.addEmployee(createTestEmployee("lan", "Lan"));
+		oEmployeeService.addEmployee(createTestEmployee("anh", "Anh"));
+		const auto* pLan = oEmployeeService.findEmployee("LAN");
+		check(pLan && pLan == oEmployeeService.linearSearch("lan"), "AVL and linear agree");
+		expectFailure([&] {
+			oEmployeeService.addEmployee(createTestEmployee("LAN", "Khác"));
+		}, "reject case duplicate");
+		expectFailure([&] {
+			oEmployeeService.removeEmployee("missing");
+		}, "reject missing removal");
+		oEmployeeService.sortByName();
+		check(oEmployeeService.getEmployees().getFront()->getUsername() == "anh" && oEmployeeService.findEmployee("lan") == pLan,
+			"list sort preserves AVL pointers");
+		oEmployeeService.updateEmployee("lan", ProfileField::NAME, "Nguyễn Lan");
+		oEmployeeService.updateEmployee("lan", ProfileField::ADDRESS, "Đà Nẵng");
+		oEmployeeService.updateEmployee("lan", ProfileField::PHONE, "0912345678");
+		oEmployeeService.updateEmployee("lan", ProfileField::EMAIL, "lan@example.vn");
+		const auto oSaved = oEmployeeService.readProfile("lan");
+		check(oSaved.getName() == "Nguyễn Lan" && oSaved.getAddress() == "Đà Nẵng"
+			&& oSaved.getPhone() == "0912345678" && oSaved.getEmail() == "lan@example.vn", "saved fields");
+		expectFailure([&] {
+			oEmployeeService.updateEmployee("lan", ProfileField::EMAIL, "bad");
+		}, "reject bad update");
+		check(oEmployeeService.readProfile("lan").getEmail() == "lan@example.vn", "invalid update keeps file");
+		check(oAuth.authenticateEmployee("lan", "111111") == pLan
+			&& !oAuth.authenticateEmployee("lan", "wrong") && !oAuth.authenticateEmployee("admin2", "P2")
+			&& !oAuth.authenticateAdmin("lan", "111111"), "role and employee authentication");
+		return pLan;
+	}
+
+	/**********************************************************
+	 * @Description Kiểm tra thay đổi mật khẩu, tệp tạm và hoàn tác khi I/O thất bại.
+	 **********************************************************/
+	void testServiceRecovery(EmployeeService& oEmployeeService, AuthService& oAuth,
+		const TestDir& oDir, [[maybe_unused]] const fs::path& oCredentialsPath, const Employee* pLan) {
+		expectFailure([&] {
+			oAuth.changePassword("lan", "bad", "First!", "First!");
+		}, "current required");
+		expectFailure([&] {
+			oAuth.changePassword("lan", "111111", "First!", "Other!");
+		}, "confirm required");
+		oAuth.changePassword("lan", "111111", "First!", "First!");
+		expectFailure([&] {
+			oAuth.changePassword("lan", "First!", "111111", "111111");
+		}, "default reserved");
+		oAuth.changePassword("lan", "First!", "Second!", "Second!");
+
+		const auto oPendingProfilePath = oDir._oDirectory / "lan.txt.tmp";
+		writeFixture(oPendingProfilePath, "unfinished write");
+		expectFailure([&] {
+			oEmployeeService.updateEmployee("lan", ProfileField::EMAIL, "new@example.vn");
+		},
+			"do not overwrite a pending profile");
+		check(fs::exists(oPendingProfilePath) && pLan->getEmail() == "lan@example.vn"
+			&& oEmployeeService.readProfile("lan").getEmail() == "lan@example.vn",
+			"failed profile save preserves memory and both files");
+		fs::remove(oPendingProfilePath);
 
 #ifdef _WIN32
-        const HANDLE hold = CreateFileW(credentials.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
-                                       OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-        check(hold != INVALID_HANDLE_VALUE, "fixture lock on second target");
-        try {
-            expectFailure([&] { employees.add(person("blocked", "Blocked")); }, "second rename must fail");
-            expectFailure([&] { employees.remove("lan"); }, "delete second rename must fail");
-            expectFailure([&] { auth.changePassword("lan", "Second!", "Third!", "Third!"); },
-                          "password rename must fail");
-        } catch (...) {
-            CloseHandle(hold);
-            throw;
-        }
-        CloseHandle(hold);
-        check(!fs::exists(dir.path / "blocked.txt") && !employees.findEmployee("blocked")
-              && employees.findEmployee("lan") == lan && fs::exists(dir.path / "lan.txt")
-              && auth.authenticateEmployee("lan", "Second!") == lan
-              && !fs::exists(dir.path / "lan.txt.bak") && !fs::exists(dir.path / "Employees.txt.tmp"),
-              "rollback restores both RAM indexes and profiles");
+		const HANDLE hHold = CreateFileW(oCredentialsPath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+			OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+		check(hHold != INVALID_HANDLE_VALUE, "fixture lock on second target");
+		try {
+			expectFailure([&] {
+				oEmployeeService.addEmployee(createTestEmployee("blocked", "Blocked"));
+			}, "second rename must fail");
+			expectFailure([&] {
+				oEmployeeService.removeEmployee("lan");
+			}, "delete second rename must fail");
+			expectFailure([&] {
+				oAuth.changePassword("lan", "Second!", "Third!", "Third!");
+			},
+				"password rename must fail");
+		} catch (...) {
+			CloseHandle(hHold);
+			throw;
+		}
+		CloseHandle(hHold);
+		check(!fs::exists(oDir._oDirectory / "blocked.txt") && !oEmployeeService.findEmployee("blocked")
+			&& oEmployeeService.findEmployee("lan") == pLan && fs::exists(oDir._oDirectory / "lan.txt")
+			&& oAuth.authenticateEmployee("lan", "Second!") == pLan
+			&& !fs::exists(oDir._oDirectory / "lan.txt.bak") && !fs::exists(oDir._oDirectory / "Employees.txt.tmp"),
+			"rollback restores both RAM indexes and profiles");
 #endif
-        employees.remove("anh");
-        check(!employees.findEmployee("anh") && !employees.linearSearch("anh")
-              && !fs::exists(dir.path / "anh.txt"), "delete updates list, index, and disk");
-    }
-    const auto journal = dir.path / ".transaction";
-    fs::create_directory(journal);
-    write(journal / "prepared", "");
-    expectFailure([&] { FileManager files(dir.path); }, "old journal requires recovery using old version");
-    check(fs::exists(journal / "prepared"), "old journal is preserved");
-    fs::remove(journal / "prepared");
-    fs::remove(journal);
-    {
-        FileManager files(dir.path);
-        EmployeeService employees(files);
-        AuthService auth(files, employees);
-        check(auth.authenticateEmployee("lan", "Second!") && !auth.authenticateEmployee("lan", "111111"),
-              "password survives restart");
-        check(!employees.findEmployee("anh") && !employees.findEmployee("blocked")
-              && employees.readProfile("lan").email() == "lan@example.vn",
-              "restart sees saved data including the restored profile");
-    }
-    write(credentials, "lan 123456 extra\n");
-    FileManager files(dir.path);
-    expectFailure([&] { EmployeeService employees(files); }, "reject malformed credentials");
-    write(credentials, "ghost 111111\n");
-    expectFailure([&] { EmployeeService employees(files); }, "reject missing profile");
-    write(dir.path / "ghost.txt", "");
-    expectFailure([&] { EmployeeService employees(files); }, "reject empty profile");
-    fs::remove(credentials);
-    expectFailure([&] { EmployeeService employees(files); }, "reject missing credentials");
-}
+		oEmployeeService.removeEmployee("anh");
+		check(!oEmployeeService.findEmployee("anh") && !oEmployeeService.linearSearch("anh")
+			&& !fs::exists(oDir._oDirectory / "anh.txt"), "delete updates list, index, and disk");
+	}
+
+	/**********************************************************
+	 * @Description Kiểm tra khởi động lại và từ chối dữ liệu tệp sai định dạng.
+	 **********************************************************/
+	void testServicePersistenceAndInvalidFiles(const TestDir& oDir, const fs::path& oCredentialsPath) {
+		const auto oJournalPath = oDir._oDirectory / ".transaction";
+		fs::create_directory(oJournalPath);
+		writeFixture(oJournalPath / "prepared", "");
+		expectFailure([&] {
+			FileManager oFiles(oDir._oDirectory);
+		}, "old journal requires recovery using old version");
+		check(fs::exists(oJournalPath / "prepared"), "old journal is preserved");
+		fs::remove(oJournalPath / "prepared");
+		fs::remove(oJournalPath);
+		{
+			FileManager oFiles(oDir._oDirectory);
+			EmployeeService oEmployees(oFiles);
+			AuthService oAuth(oFiles, oEmployees);
+			check(oAuth.authenticateEmployee("lan", "Second!") && !oAuth.authenticateEmployee("lan", "111111"),
+				"password survives restart");
+			check(!oEmployees.findEmployee("anh") && !oEmployees.findEmployee("blocked")
+				&& oEmployees.readProfile("lan").getEmail() == "lan@example.vn",
+				"restart sees saved data including the restored profile");
+		}
+		writeFixture(oCredentialsPath, "lan 123456 extra\n");
+		FileManager oFiles(oDir._oDirectory);
+		expectFailure([&] {
+			EmployeeService oEmployees(oFiles);
+		}, "reject malformed credentials");
+		writeFixture(oCredentialsPath, "ghost 111111\n");
+		expectFailure([&] {
+			EmployeeService oEmployees(oFiles);
+		}, "reject missing profile");
+		writeFixture(oDir._oDirectory / "ghost.txt", "");
+		expectFailure([&] {
+			EmployeeService oEmployees(oFiles);
+		}, "reject empty profile");
+		fs::remove(oCredentialsPath);
+		expectFailure([&] {
+			EmployeeService oEmployees(oFiles);
+		}, "reject missing credentials");
+	}
+
+	/**********************************************************
+	 * @Description Kiểm tra dịch vụ bằng các tệp độc lập trong thư mục tạm.
+	 **********************************************************/
+	void testServices() {
+		TestDir oDir;
+		const auto oCredentialsPath = oDir._oDirectory / "Employees.txt";
+		writeFixture(oDir._oDirectory / "Administrators.txt", "admin1 P1\r\nadmin2 P2\r\nadmin3 P3\r\n");
+		writeFixture(oCredentialsPath, "");
+		{
+			FileManager oFiles(oDir._oDirectory);
+			expectFailure([&] {
+				FileManager oSecond(oDir._oDirectory);
+			}, "data lock must exclude writers");
+			EmployeeService oEmployees(oFiles);
+			AuthService oAuth(oFiles, oEmployees);
+			const Employee* pLan = testServiceCrud(oEmployees, oAuth);
+			testServiceRecovery(oEmployees, oAuth, oDir, oCredentialsPath, pLan);
+		}
+		testServicePersistenceAndInvalidFiles(oDir, oCredentialsPath);
+	}
 }
 
+/**********************************************************
+ * @Description Chạy các nhóm kiểm thử cấu trúc dữ liệu và dịch vụ.
+ * @return 0 nếu tất cả kiểm thử thành công; 1 nếu có ngoại lệ.
+ **********************************************************/
 int main() {
-    try {
-        listAndAdapters();
-        treeAndUnicode();
-        services();
-        std::cout << "Linked list, stack, queue, AVL, Unicode, CRUD, authentication and recovery passed.\n";
-    } catch (const std::exception& error) {
-        std::cerr << error.what() << '\n';
-        return 1;
-    }
+	try {
+		testListAndAdapters();
+		testTreeAndUnicode();
+		testServices();
+		std::cout << "Linked list, stack, queue, AVL, Unicode, CRUD, authentication and recovery passed.\n";
+	} catch (const std::exception& oError) {
+		std::cerr << oError.what() << '\n';
+		return 1;
+	}
 }

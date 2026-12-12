@@ -4,14 +4,19 @@
 #include <istream>
 #include <string>
 
-inline bool readLine(std::istream& input, std::string& line) {
-    if (!std::getline(input, line)) {
-        return false;
-    }
-    if (!line.empty() && line.back() == '\r') {
-        line.pop_back();
-    }
-    return true;
+/**********************************************************
+ * @Description Đọc một dòng, bỏ ký tự CR nếu tệp dùng CRLF.
+ * @return true nếu đọc thành công;
+ *         false khi hết đầu vào.
+ **********************************************************/
+inline bool readLine(std::istream& oInput, std::string& strLine) {
+	if (!std::getline(oInput, strLine)) {
+		return false;
+	}
+	if (!strLine.empty() && strLine.back() == '\r') {
+		strLine.pop_back();
+	}
+	return true;
 }
 
 #endif

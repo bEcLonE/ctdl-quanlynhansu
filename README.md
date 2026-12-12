@@ -7,7 +7,8 @@
 Mở PowerShell tại thư mục dự án.
 
 ```powershell
-g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude src/main.cpp src/Application.cpp src/ConsoleUI.cpp src/Personnel.cpp src/FileManager.cpp src/Services.cpp -o personnel.exe
+g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude src/main.cpp src/Application.cpp src/ConsoleUI.cpp src/TerminalMode.cpp src/Validation.cpp src/User.cpp src/Employee.cpp src/FileManager.cpp src/EmployeeService.cpp src/AuthService.cpp -o personnel.exe
+
 .\personnel.exe
 ```
 
@@ -39,3 +40,7 @@ Mật khẩu của `demo` thay đổi sau lần đăng nhập đầu tiên thàn
 - `include/` có khai báo và các cấu trúc dữ liệu template.
 - `data/` chứa dữ liệu sử dụng. `tests/` có dữ liệu kiểm thử tự tạo.
 - [AUDIT.md](AUDIT.md) ghi kết quả rà soát, kiểm thử và giới hạn. [REPORT.md](REPORT.md) có nội dung báo cáo Word và kịch bản video.
+
+## Bản chuẩn hóa C++ Coding Standard V2
+
+Mã nguồn trong gói này đã được chuẩn hóa tên biến/hàm, cách trình bày, comment và chia nhỏ các hàm cần thiết. Xem [CODING_STANDARD_CHANGES.md](CODING_STANDARD_CHANGES.md) để biết các thay đổi và giới hạn kiểm chứng. Bản giao nộp không chứa file thực thi Windows cũ; hãy biên dịch lại bằng lệnh ở đầu tài liệu.
