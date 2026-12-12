@@ -1,220 +1,245 @@
 #include "Application.h"
+#include "Validation.h"
 
 #include <optional>
 #include <stdexcept>
+#include <utility>
 
 namespace {
-std::optional<ProfileField> selectField(const ConsoleUI& ui) {
-    ui.clearScreen();
-    ui.menu("CHỌN TRƯỜNG HỒ SƠ", {"[1] Họ tên", "[2] Địa chỉ", "[3] Số điện thoại",
-                                    "[4] Email", "[0] Quay lại"});
-    switch (ui.choice(0, 4, false)) {
-    case 1: return ProfileField::Name;
-    case 2: return ProfileField::Address;
-    case 3: return ProfileField::Phone;
-    case 4: return ProfileField::Email;
-    default: return std::nullopt;
-    }
-}
-}
-
-Application::Application(ConsoleUI& ui, std::filesystem::path directory)
-    : ui_(ui), files_(std::move(directory)), employees_(files_), auth_(files_, employees_) {}
-
-void Application::run() 
-{
-    for (;;) {
-        ui_.mainMenu();
-        const auto option = ui_.choice(0, 2);
-        if (option == 0) {
-            return;
-        }
-        if (!login(option == 1)) {
-            return;
-        }
-    }
+	std::optional<ProfileField> selectField(const ConsoleUI& oUi) {
+		oUi.clearScreen();
+		oUi.showMenu("CHỌN TRƯỜNG HỒ SƠ", {"[1] Họ tên", "[2] Địa chỉ", "[3] Số điện thoại",
+			"[4] Email", "[0] Quay lại"});
+		switch (oUi.readChoice(0, 4, false)) {
+			case 1:
+				return ProfileField::NAME;
+			case 2:
+				return ProfileField::ADDRESS;
+			case 3:
+				return ProfileField::PHONE;
+			case 4:
+				return ProfileField::EMAIL;
+			default:
+				return std::nullopt;
+		}
+	}
 }
 
-bool Application::login(bool administrator) 
-{
-    ui_.page(administrator ? "ĐĂNG NHẬP QUẢN TRỊ VIÊN" : "ĐĂNG NHẬP NHÂN VIÊN");
-    ui_.message("Nhấn Enter ở Username để quay lại.");
-    constexpr int MAX_ATTEMPTS = 3;
-    for (int attempt = 1; attempt <= MAX_ATTEMPTS; ++attempt) {
-        const auto username = ui_.line("Username");
-        if (username.empty()) {
-            return true;
-        }
-        const auto password = ui_.password("Mật khẩu");
-        if (administrator && auth_.authenticateAdmin(username, password)) {
-            ui_.success("Đăng nhập thành công.");
-            ui_.pauseScreen();
-            adminMenu();
-            return true;
-        }
-        const auto* employee = administrator ? nullptr : auth_.authenticateEmployee(username, password);
-        if (employee) {
-            if (employee->matchesPassword(Employee::DEFAULT_PASSWORD)) {
-                ui_.page("ĐỔI MẬT KHẨU LẦN ĐẦU");
-                ui_.warning("Đăng nhập lần đầu. Cần đổi mật khẩu trước khi vào menu nhân viên.");
-                for (;;) {
-                    try {
-                        changePassword(employee->username());
-                        ui_.pauseScreen();
-                        break;
-                    } catch (const std::runtime_error& error) {
-                        ui_.error(error.what());
-                    } catch (const std::invalid_argument& error) {
-                        ui_.error(error.what());
-                    }
-                    if (!ui_.confirm("Thử lại (Y/N)")) {
-                        return true;
-                    }
-                }
-            }
-            employeeMenu(employee->username());
-            return true;
-        }
-        ui_.error("Sai username hoặc mật khẩu. Số lần còn lại: "
-                    + std::to_string(MAX_ATTEMPTS - attempt));
-    }
-    ui_.warning(administrator ? "Đã sai 3 lần. Kết thúc phiên đăng nhập quản trị."
-                              : "Đã sai 3 lần. Thoát chương trình.");
-    ui_.pauseScreen();
-    return administrator;
+Application::Application(ConsoleUI& oUi, std::filesystem::path pathDirectory)
+	: _oUi(oUi), _oFiles(std::move(pathDirectory)), _oEmployees(_oFiles), _oAuth(_oFiles, _oEmployees) {
 }
 
-void Application::adminMenu() 
-{
-    for (;;) {
-        ui_.clearScreen();
-        ui_.menu("QUẢN TRỊ VIÊN",
-                 {"[1] Thêm nhân viên", "[2] Xóa nhân viên", "[3] Tìm kiếm nhân viên",
-                  "[4] Cập nhật nhân viên", "[5] Hiển thị danh sách", "[6] Đăng xuất"});
-        try {
-            switch (ui_.choice(1, 6)) {
-            case 1: addEmployee(); break;
-            case 2: deleteEmployee(); break;
-            case 3:
-                ui_.page("TÌM KIẾM NHÂN VIÊN");
-                showEmployee(employees_.findEmployee(ui_.line("Username cần tìm")));
-                break;
-            case 4: {
-                ui_.page("CẬP NHẬT NHÂN VIÊN");
-                const auto username = ui_.line("Username cần cập nhật");
-                const auto* employee = employees_.findEmployee(username);
-                if (!employee) {
-                    throw std::invalid_argument("Không tìm thấy nhân viên.");
-                }
-                const auto field = selectField(ui_);
-                if (!field) {
-                    continue;
-                }
-                const auto value = ui_.line("Giá trị mới");
-                employees_.update(username, *field, value);
-                ui_.success("Đã cập nhật hồ sơ.");
-                break;
-            }
-            case 5: listEmployees(); break;
-            case 6: return;
-            }
-        } catch (const std::runtime_error& error) {
-            ui_.error(error.what());
-        } catch (const std::invalid_argument& error) {
-            ui_.error(error.what());
-        }
-        ui_.pauseScreen();
-    }
+void Application::run() {
+	for (;;) {
+		this->_oUi.showMainMenu();
+		const auto iOption = this->_oUi.readChoice(0, 2);
+		if (iOption == 0) {
+			return;
+		}
+		if (!this->login(iOption == 1)) {
+			return;
+		}
+	}
 }
 
-void Application::employeeMenu(std::string username) 
-{
-    for (;;) {
-        ui_.clearScreen();
-        ui_.menu("NHÂN VIÊN", {"[1] Xem thông tin cá nhân", "[2] Đổi mật khẩu", "[3] Đăng xuất"});
-        try {
-            switch (ui_.choice(1, 3)) {
-            case 1:
-                ui_.page("HỒ SƠ CÁ NHÂN");
-                ui_.show(employees_.readProfile(username));
-                break;
-            case 2:
-                ui_.page("ĐỔI MẬT KHẨU");
-                changePassword(username);
-                break;
-            case 3: return;
-            }
-        } catch (const std::runtime_error& error) {
-            ui_.error(error.what());
-        } catch (const std::invalid_argument& error) {
-            ui_.error(error.what());
-        }
-        ui_.pauseScreen();
-    }
+bool Application::login(bool bAdministrator) {
+	this->_oUi.showPage(bAdministrator ? "ĐĂNG NHẬP QUẢN TRỊ VIÊN" : "ĐĂNG NHẬP NHÂN VIÊN");
+	this->_oUi.showMessage("Nhấn Enter ở Username để quay lại.");
+	constexpr int MAX_ATTEMPTS = 3;
+	for (int iAttempt = 1; iAttempt <= MAX_ATTEMPTS; ++iAttempt) {
+		const auto strUsername = this->_oUi.readLine("Username");
+		if (strUsername.empty()) {
+			return true;
+		}
+		const auto strPassword = this->_oUi.readPassword("Mật khẩu");
+		if (bAdministrator && this->_oAuth.authenticateAdmin(strUsername, strPassword)) {
+			this->_oUi.showSuccess("Đăng nhập thành công.");
+			this->_oUi.pauseScreen();
+			this->adminMenu();
+			return true;
+		}
+		const auto* pEmployee = bAdministrator ? nullptr : this->_oAuth.authenticateEmployee(strUsername, strPassword);
+		if (pEmployee) {
+			if (!this->completeFirstLogin(*pEmployee)) {
+				return true;
+			}
+			this->employeeMenu(pEmployee->getUsername());
+			return true;
+		}
+		this->_oUi.showError("Sai username hoặc mật khẩu. Số lần còn lại: "
+			+ std::to_string(MAX_ATTEMPTS - iAttempt));
+	}
+	this->_oUi.showWarning(bAdministrator ? "Đã sai 3 lần. Kết thúc phiên đăng nhập quản trị."
+			: "Đã sai 3 lần. Thoát chương trình.");
+	this->_oUi.pauseScreen();
+	return bAdministrator;
 }
 
-void Application::changePassword(std::string_view username) 
-{
-    const auto current = ui_.password("Mật khẩu hiện tại");
-    ui_.message("Mật khẩu từ 6 ký tự.");
-    auto next = ui_.password("Mật khẩu mới");
-    while (next.size() < 6) {
-        ui_.error("Mật khẩu mới phải có ít nhất 6 ký tự.");
-        next = ui_.password("Mật khẩu mới");
-    }
-    const auto confirmation = ui_.password("Nhập lại mật khẩu mới");
-    auth_.changePassword(username, current, next, confirmation);
-    ui_.success("Đã đổi mật khẩu.");
+bool Application::completeFirstLogin(const Employee& oEmployee) {
+	if (!oEmployee.matchesPassword(Employee::DEFAULT_PASSWORD)) {
+		return true;
+	}
+	this->_oUi.showPage("ĐỔI MẬT KHẨU LẦN ĐẦU");
+	this->_oUi.showWarning("Đăng nhập lần đầu. Cần đổi mật khẩu trước khi vào menu nhân viên.");
+	for (;;) {
+		try {
+			this->changePassword(oEmployee.getUsername());
+			this->_oUi.pauseScreen();
+			return true;
+		} 
+		catch (const std::runtime_error& oError) {
+			this->_oUi.showError(oError.what());
+		} 
+		catch (const std::invalid_argument& oError) {
+			this->_oUi.showError(oError.what());
+		}
+		if (!this->_oUi.confirm("Thử lại (Y/N)")) {
+			return false;
+		}
+	}
 }
 
-void Application::addEmployee() 
-{
-    ui_.page("THÊM NHÂN VIÊN");
-    const auto username = ui_.line("Username");
-    if (!Validation::username(username)) {
-        throw std::invalid_argument("Username không hợp lệ. Dùng 1–48 chữ cái ASCII, số, _ hoặc -.");
-    }
-    if (employees_.findEmployee(username)) {
-        throw std::invalid_argument("Username đã tồn tại.");
-    }
-    Employee employee(username, Employee::DEFAULT_PASSWORD);
-    employee.setField(ProfileField::Name, ui_.line("Họ và tên"));
-    employee.setField(ProfileField::Address, ui_.line("Địa chỉ"));
-    employee.setField(ProfileField::Phone, ui_.line("Số điện thoại"));
-    employee.setField(ProfileField::Email, ui_.line("Email"));
-    employees_.add(employee);
-    ui_.success("Đã thêm nhân viên.");
-    ui_.message(std::string("Mật khẩu mặc định: ") + Employee::DEFAULT_PASSWORD);
+void Application::adminMenu() {
+	for (;;) {
+		this->_oUi.clearScreen();
+		this->_oUi.showMenu("QUẢN TRỊ VIÊN",
+			{"[1] Thêm nhân viên", "[2] Xóa nhân viên", "[3] Tìm kiếm nhân viên",
+			"[4] Cập nhật nhân viên", "[5] Hiển thị danh sách", "[6] Đăng xuất"});
+		try {
+			switch (this->_oUi.readChoice(1, 6)) {
+				case 1:
+					this->addEmployee();
+					break;
+				case 2:
+					this->deleteEmployee();
+					break;
+				case 3:
+					this->_oUi.showPage("TÌM KIẾM NHÂN VIÊN");
+					this->showEmployee(this->_oEmployees.findEmployee(this->_oUi.readLine("Username cần tìm")));
+					break;
+				case 4:
+					if (!this->updateEmployee()) {
+						continue;
+					}
+					break;
+				case 5:
+					this->listEmployees();
+					break;
+				case 6:
+					return;
+				default:
+					throw std::invalid_argument("Lựa chọn quản trị không hợp lệ.");
+			}
+		} catch (const std::runtime_error& oError) {
+			this->_oUi.showError(oError.what());
+		} catch (const std::invalid_argument& oError) {
+			this->_oUi.showError(oError.what());
+		}
+		this->_oUi.pauseScreen();
+	}
 }
 
-void Application::deleteEmployee() 
-{
-    ui_.page("XÓA NHÂN VIÊN");
-    const auto username = ui_.line("Username cần xóa");
-    const auto* employee = employees_.findEmployee(username);
-    if (!employee) {
-        throw std::invalid_argument("Không tìm thấy nhân viên.");
-    }
-    ui_.show(*employee);
-    if (!ui_.confirm("Xác nhận xóa (Y/N)", false)) {
-        ui_.warning("Đã hủy xóa.");
-        return;
-    }
-    employees_.remove(employee->username());
-    ui_.success("Đã xóa nhân viên.");
+void Application::employeeMenu(std::string strUsername) {
+	for (;;) {
+		this->_oUi.clearScreen();
+		this->_oUi.showMenu("NHÂN VIÊN", {"[1] Xem thông tin cá nhân", "[2] Đổi mật khẩu", "[3] Đăng xuất"});
+		try {
+			switch (this->_oUi.readChoice(1, 3)) {
+				case 1:
+					this->_oUi.showPage("HỒ SƠ CÁ NHÂN");
+					this->_oUi.show(this->_oEmployees.readProfile(strUsername));
+					break;
+				case 2:
+					this->_oUi.showPage("ĐỔI MẬT KHẨU");
+					this->changePassword(strUsername);
+					break;
+				case 3:
+					return;
+				default:
+					throw std::invalid_argument("Lựa chọn nhân viên không hợp lệ.");
+			}
+		} catch (const std::runtime_error& oError) {
+			this->_oUi.showError(oError.what());
+		} catch (const std::invalid_argument& oError) {
+			this->_oUi.showError(oError.what());
+		}
+		this->_oUi.pauseScreen();
+	}
 }
 
-void Application::showEmployee(const Employee* employee) const 
-{
-    if (employee) {
-        ui_.show(*employee);
-    } else {
-        ui_.warning("Không tìm thấy nhân viên.");
-    }
+void Application::changePassword(std::string_view strUsername) {
+	const auto strCurrent = this->_oUi.readPassword("Mật khẩu hiện tại");
+	this->_oUi.showMessage("Mật khẩu từ 6 ký tự.");
+	auto strNext = this->_oUi.readPassword("Mật khẩu mới");
+	while (strNext.size() < Employee::MIN_PASSWORD_LENGTH) {
+		this->_oUi.showError("Mật khẩu mới phải có ít nhất 6 ký tự.");
+		strNext = this->_oUi.readPassword("Mật khẩu mới");
+	}
+	const auto strConfirmation = this->_oUi.readPassword("Nhập lại mật khẩu mới");
+	this->_oAuth.changePassword(strUsername, strCurrent, strNext, strConfirmation);
+	this->_oUi.showSuccess("Đã đổi mật khẩu.");
 }
 
-void Application::listEmployees() const 
-{
-    ui_.page("DANH SÁCH NHÂN VIÊN");
-    ui_.employeeTable(employees_.employees());
+void Application::addEmployee() {
+	this->_oUi.showPage("THÊM NHÂN VIÊN");
+	const auto strUsername = this->_oUi.readLine("Username");
+	if (!Validation::isValidUsername(strUsername)) {
+		throw std::invalid_argument("Username không hợp lệ. Dùng 1–48 chữ cái ASCII, số, _ hoặc -.");
+	}
+	if (this->_oEmployees.findEmployee(strUsername)) {
+		throw std::invalid_argument("Username đã tồn tại.");
+	}
+	Employee oEmployee(strUsername, Employee::DEFAULT_PASSWORD);
+	oEmployee.setField(ProfileField::NAME, this->_oUi.readLine("Họ và tên"));
+	oEmployee.setField(ProfileField::ADDRESS, this->_oUi.readLine("Địa chỉ"));
+	oEmployee.setField(ProfileField::PHONE, this->_oUi.readLine("Số điện thoại"));
+	oEmployee.setField(ProfileField::EMAIL, this->_oUi.readLine("Email"));
+	this->_oEmployees.addEmployee(oEmployee);
+	this->_oUi.showSuccess("Đã thêm nhân viên.");
+	this->_oUi.showMessage(std::string("Mật khẩu mặc định: ") + Employee::DEFAULT_PASSWORD);
+}
+
+bool Application::updateEmployee() {
+	this->_oUi.showPage("CẬP NHẬT NHÂN VIÊN");
+	const auto strUsername = this->_oUi.readLine("Username cần cập nhật");
+	if (!this->_oEmployees.findEmployee(strUsername)) {
+		throw std::invalid_argument("Không tìm thấy nhân viên.");
+	}
+	const auto eField = selectField(this->_oUi);
+	if (!eField) {
+		return false;
+	}
+	const auto strValue = this->_oUi.readLine("Giá trị mới");
+	this->_oEmployees.updateEmployee(strUsername, *eField, strValue);
+	this->_oUi.showSuccess("Đã cập nhật hồ sơ.");
+	return true;
+}
+
+void Application::deleteEmployee() {
+	this->_oUi.showPage("XÓA NHÂN VIÊN");
+	const auto strUsername = this->_oUi.readLine("Username cần xóa");
+	const auto* pEmployee = this->_oEmployees.findEmployee(strUsername);
+	if (!pEmployee) {
+		throw std::invalid_argument("Không tìm thấy nhân viên.");
+	}
+	this->_oUi.show(*pEmployee);
+	if (!this->_oUi.confirm("Xác nhận xóa (Y/N)", false)) {
+		this->_oUi.showWarning("Đã hủy xóa.");
+		return;
+	}
+	this->_oEmployees.removeEmployee(pEmployee->getUsername());
+	this->_oUi.showSuccess("Đã xóa nhân viên.");
+}
+
+void Application::showEmployee(const Employee* pEmployee) const {
+	if (pEmployee) {
+		this->_oUi.show(*pEmployee);
+	} else {
+		this->_oUi.showWarning("Không tìm thấy nhân viên.");
+	}
+}
+
+void Application::listEmployees() const {
+	this->_oUi.showPage("DANH SÁCH NHÂN VIÊN");
+	this->_oUi.showEmployeeTable(this->_oEmployees.getEmployees());
 }
