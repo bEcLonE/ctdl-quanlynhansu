@@ -1,13 +1,17 @@
 #include "ConsoleUI.h"
+#include "EndOfInput.h"
 #include "Utf8.h"
+#include "TerminalMode.h"
 
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cstdint>
 #include <iostream>
-#include <iterator>
 #include <sstream>
+#include <string>
 #include <stdexcept>
+#include <string_view>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -19,556 +23,601 @@
 #endif
 
 namespace {
-#ifndef _WIN32
-class TerminalMode {
-public:
-    TerminalMode() 
-    {
-        if (tcgetattr(STDIN_FILENO, &original_) != 0) {
-            throw std::runtime_error("Không đọc được chế độ terminal.");
-        }
-        auto mode = original_;
-        mode.c_lflag &= ~(ECHO | ICANON);
-        mode.c_cc[VMIN] = 1;
-        mode.c_cc[VTIME] = 0;
-        if (tcsetattr(STDIN_FILENO, TCSANOW, &mode) != 0) {
-            throw std::runtime_error("Không bật được chế độ che mật khẩu.");
-        }
-    }
-    ~TerminalMode() 
-    { 
-        tcsetattr(STDIN_FILENO, TCSANOW, &original_); 
-    }
+	constexpr std::size_t MAX_PASSWORD_LENGTH = 128;
+	constexpr std::size_t PASSWORD_BUFFER_CAPACITY = MAX_PASSWORD_LENGTH + 1;
+	constexpr std::size_t CONSOLE_READ_BUFFER_CAPACITY = 256;
+	constexpr int MENU_INNER_WIDTH = 52;
+	constexpr int TABLE_MIN_WIDTH = 61;
+	constexpr int TABLE_MAX_WIDTH = 110;
+	constexpr int PROFILE_MAX_WIDTH = 68;
+	constexpr int TRUNCATION_DOTS = 3;
+	constexpr int KEY_END_OF_TRANSMISSION = 4;
+	constexpr int KEY_SUBSTITUTE = 26;
+	constexpr int KEY_BACKSPACE = 8;
+	constexpr int KEY_DELETE = 127;
+	constexpr int FIRST_PRINTABLE_ASCII = 32;
+	constexpr int LAST_PRINTABLE_ASCII = 126;
+	constexpr int PROMPT_MARGIN = 5;
+	constexpr int PROMPT_MIN_WIDTH = 1;
+	constexpr int PROMPT_MAX_WIDTH = 22;
+	constexpr int TABLE_BORDER_WIDTH = 3;
+	constexpr int TABLE_CELL_PADDING = 2;
+	constexpr int TABLE_COMPACT_MAX_LABEL_WIDTH = 12;
+	constexpr int TABLE_MIN_INNER_WIDTH = 8;
+	constexpr int DEFAULT_CONSOLE_WIDTH = 100;
+	constexpr int PROFILE_MARGIN = 5;
+	constexpr int PROFILE_BORDER_PADDING = 2;
+	constexpr int MIN_SINGLE_LINE_TITLE_WIDTH = 16;
+	constexpr std::array<int, 6> TABLE_BASE_SIZES{3, 8, 9, 7, 10, 5};
+	constexpr std::array<int, 12> TABLE_GROWTH_ORDER{5, 2, 3, 1, 4, 5, 2, 3, 5, 2, 3, 5};
 
-private:
-    termios original_{};
-};
-#endif
+	/**********************************************************
+	 * @Description Đọc từng phím, che mật khẩu và nhận biết tổ hợp kết thúc đầu vào.
+	 * @return Chuỗi mật khẩu thu được.
+	 * @attention Ném EndOfInput khi người dùng kết thúc luồng.
+	 **********************************************************/
+	template<class ReadKey>
+	std::string masked(ReadKey fnReadKey) {
+		std::string strResult;
+		strResult.reserve(PASSWORD_BUFFER_CAPACITY);
+		std::size_t nOverflow = 0;
+		for (;;) {
+			const int iKey = fnReadKey();
+			if (iKey < 0 || iKey == KEY_END_OF_TRANSMISSION || iKey == KEY_SUBSTITUTE) {
+				std::cout << '\n';
+				throw EndOfInput{};
+			}
+			if (iKey == '\r' || iKey == '\n') {
+				std::cout << '\n';
+				if (nOverflow) {
+					strResult.push_back('\x01');
+				}
+				return strResult;
+			}
+			if (iKey == KEY_BACKSPACE || iKey == KEY_DELETE) {
+				if (nOverflow || !strResult.empty()) {
+					if (nOverflow) {
+						--nOverflow;
+					} else {
+						strResult.pop_back();
+					}
+					std::cout << "\b \b" << std::flush;
+				}
+			} else if (iKey >= FIRST_PRINTABLE_ASCII) {
+				if (strResult.size() == MAX_PASSWORD_LENGTH) {
+					++nOverflow;
+				} else {
+					strResult.push_back(iKey <= LAST_PRINTABLE_ASCII ? static_cast<char>(iKey) : '\x01');
+				}
+				std::cout << '*' << std::flush;
+			}
+		}
+	}
 
-template<class ReadKey>
-std::string masked(ReadKey readKey) 
-{
-    std::string result;
-    result.reserve(129);
-    std::size_t overflow = 0;
-    for (;;) {
-        const int key = readKey();
-        if (key < 0 || key == 4 || key == 26) {
-            std::cout << '\n';
-            throw EndOfInput{};
-        }
-        if (key == '\r' || key == '\n') {
-            std::cout << '\n';
-            if (overflow) {
-                result.push_back('\x01');
-            }
-            return result;
-        }
-        if (key == 8 || key == 127) {
-            if (overflow || !result.empty()) {
-                if (overflow) {
-                    --overflow;
-                } else {
-                    result.pop_back();
-                }
-                std::cout << "\b \b" << std::flush;
-            }
-        } else if (key >= 32) {
-            if (result.size() == 128) {
-                ++overflow;
-            } else {
-                result.push_back(key <= 126 ? static_cast<char>(key) : '\x01');
-            }
-            std::cout << '*' << std::flush;
-        }
-    }
+	/**********************************************************
+	 * @Description Tính số ô ký tự console của chuỗi UTF-8.
+	 * @return Chiều rộng hiển thị, không phải số byte.
+	 **********************************************************/
+	int cellWidth(std::string_view strValue) {
+		int iWidth = 0;
+		std::size_t nOffset = 0;
+		while (nOffset < strValue.size()) {
+			std::uint32_t uCode = 0;
+			Utf8::readNext(strValue, nOffset, uCode);
+			iWidth += Utf8::getWidth(uCode);
+		}
+		return iWidth;
+	}
+
+	/**********************************************************
+	 * @Description Cắt ngắn và căn lề chuỗi để vừa số ô ký tự yêu cầu.
+	 * @return Chuỗi được đệm khoảng trắng, thêm dấu chấm khi bị cắt.
+	 **********************************************************/
+	std::string fit(std::string_view strValue, int iLimit, bool bCenter = false) {
+		const bool bShortened = cellWidth(strValue) > iLimit;
+		const int iDots = bShortened ? std::min(TRUNCATION_DOTS, iLimit) : 0;
+		std::size_t nOffset = 0;
+		std::size_t nEnd = 0;
+		int iUsed = 0;
+		while (nOffset < strValue.size()) {
+			std::uint32_t uCode = 0;
+			Utf8::readNext(strValue, nOffset, uCode);
+			if (iUsed + Utf8::getWidth(uCode) > iLimit - iDots) {
+				break;
+			}
+			iUsed += Utf8::getWidth(uCode);
+			nEnd = nOffset;
+		}
+		const int iPadding = iLimit - iUsed - iDots;
+		const int iLeft = bCenter ? iPadding / 2 : 0;
+		return std::string(iLeft, ' ') + std::string(strValue.substr(0, nEnd))
+		+ std::string(iDots, '.') + std::string(iPadding - iLeft, ' ');
+	}
+
+	/**********************************************************
+	 * @Description In một đường viền ngang có hai đầu tùy chọn.
+	 * @attention Các tham số biên là ký tự khung Unicode.
+	 **********************************************************/
+	void rule(int iWidth, std::string_view strLeft, std::string_view strRight) {
+		std::cout << strLeft;
+		for (int iColumnIndex = 0; iColumnIndex < iWidth; ++iColumnIndex) {
+			std::cout << "═";
+		}
+		std::cout << strRight << '\n';
+	}
+
+	/**********************************************************
+	 * @Description Căn lề nhãn nhập theo chiều rộng terminal.
+	 * @return Chuỗi nhắc nhập có dấu hai chấm.
+	 **********************************************************/
+	std::string promptFor(std::string_view strLabel, int iColumns) {
+		return "  " + fit(strLabel, std::clamp(iColumns - PROMPT_MARGIN, PROMPT_MIN_WIDTH, PROMPT_MAX_WIDTH)) + ": ";
+	}
+
+	/**********************************************************
+	 * @Description Phân bổ chiều rộng cột cho bảng đủ hoặc thiếu không gian.
+	 * @return Sáu độ rộng cột;
+	 *         Ở chế độ hẹp chỉ sử dụng hai cột đầu.
+	 **********************************************************/
+	std::array<int, 6> calculateTableSizes(int iWidth) {
+		std::array<int, 6> arrSizes = TABLE_BASE_SIZES;
+		if (iWidth < TABLE_MIN_WIDTH) {
+			arrSizes[0] = std::min(TABLE_COMPACT_MAX_LABEL_WIDTH, (iWidth - TABLE_BORDER_WIDTH) / 2);
+			arrSizes[1] = iWidth - TABLE_BORDER_WIDTH - arrSizes[0];
+		} else {
+			for (int iExtraWidth = 0;
+				 iExtraWidth < iWidth - TABLE_MIN_WIDTH;
+				 ++iExtraWidth) {
+				++arrSizes[TABLE_GROWTH_ORDER[iExtraWidth % TABLE_GROWTH_ORDER.size()]];
+			}
+		}
+		return arrSizes;
+	}
+
+	/**********************************************************
+	 * @Description Chia một dòng UTF-8 thành các phần không vượt quá chiều rộng console.
+	 * @attention Giữ nguyên ranh giới ký tự UTF-8 và gọi fnWriteRow theo đúng thứ tự.
+	 **********************************************************/
+	template<class WriteRow>
+	void forEachWrappedLine(std::string_view strValue, int iWidth, WriteRow fnWriteRow) {
+		std::size_t nStart = 0;
+		std::size_t nOffset = 0;
+		int iUsed = 0;
+		while (nOffset < strValue.size()) {
+			const auto nPrevious = nOffset;
+			std::uint32_t uCode = 0;
+			Utf8::readNext(strValue, nOffset, uCode);
+			const int iCells = Utf8::getWidth(uCode);
+			if (iUsed + iCells > iWidth) {
+				fnWriteRow(strValue.substr(nStart, nPrevious - nStart));
+				nStart = nPrevious;
+				iUsed = 0;
+			}
+			iUsed += iCells;
+		}
+		fnWriteRow(strValue.substr(nStart));
+	}
+
+	constexpr std::string_view LOGO[] = {
+		"++====================================================================================++",
+		"||  ▄█████▄ ▄▄ ▄▄  ▄▄▄  ▄▄  ▄▄   ▄▄  ▄▄ ▄▄   ▄▄  ▄▄ ▄▄ ▄▄  ▄▄▄  ▄▄  ▄▄    ▄▄▄▄ ▄▄ ▄▄  ||",
+		"||  ██ ▄ ██ ██ ██ ██▀██ ███▄██   ██  ▀███▀   ███▄██ ██▄██ ██▀██ ███▄██   ███▄▄ ██ ██  ||",
+		"||  ▀█████▀ ▀███▀ ██▀██ ██ ▀██   ██▄▄▄ █     ██ ▀██ ██ ██ ██▀██ ██ ▀██   ▄▄██▀ ▀███▀  ||",
+		"||     ▀▀                                                                             ||",
+		"++====================================================================================++",
+	};
+	constexpr int LOGO_WIDTH = 88;
 }
 
-int cellWidth(std::string_view value) 
-{
-    int width = 0;
-    std::size_t offset = 0;
-    while (offset < value.size()) {
-        std::uint32_t code = 0;
-        Utf8::next(value, offset, code);
-        width += Utf8::width(code);
-    }
-    return width;
-}
-
-std::string fit(std::string_view value, int limit, bool center = false) 
-{
-    const bool shortened = cellWidth(value) > limit;
-    const int dots = shortened ? std::min(3, limit) : 0;
-    std::size_t offset = 0;
-    std::size_t end = 0;
-    int used = 0;
-    while (offset < value.size()) {
-        std::uint32_t code = 0;
-        Utf8::next(value, offset, code);
-        if (used + Utf8::width(code) > limit - dots) {
-            break;
-        }
-        used += Utf8::width(code);
-        end = offset;
-    }
-    const int padding = limit - used - dots;
-    const int left = center ? padding / 2 : 0;
-    return std::string(left, ' ') + std::string(value.substr(0, end))
-        + std::string(dots, '.') + std::string(padding - left, ' ');
-}
-
-void rule(int width, std::string_view left, std::string_view right) 
-{
-    std::cout << left;
-    for (int i = 0; i < width; ++i) {
-        std::cout << "═";
-    }
-    std::cout << right << '\n';
-}
-
-std::string promptFor(std::string_view label, int columns) 
-{
-    return "  " + fit(label, std::clamp(columns - 5, 1, 22)) + ": ";
-}
-
-constexpr std::string_view LOGO[] = 
-{
-    "++====================================================================================++",
-    "||  ▄█████▄ ▄▄ ▄▄  ▄▄▄  ▄▄  ▄▄   ▄▄  ▄▄ ▄▄   ▄▄  ▄▄ ▄▄ ▄▄  ▄▄▄  ▄▄  ▄▄    ▄▄▄▄ ▄▄ ▄▄  ||",
-    "||  ██ ▄ ██ ██ ██ ██▀██ ███▄██   ██  ▀███▀   ███▄██ ██▄██ ██▀██ ███▄██   ███▄▄ ██ ██  ||",
-    "||  ▀█████▀ ▀███▀ ██▀██ ██ ▀██   ██▄▄▄ █     ██ ▀██ ██ ██ ██▀██ ██ ▀██   ▄▄██▀ ▀███▀  ||",
-    "||     ▀▀                                                                             ||",
-    "++====================================================================================++",
-};
-constexpr int LOGO_WIDTH = 88;
-}
-
-ConsoleUI::ConsoleUI() 
-{
+ConsoleUI::ConsoleUI() {
 #ifdef _WIN32
-    input_ = GetStdHandle(STD_INPUT_HANDLE);
-    output_ = GetStdHandle(STD_OUTPUT_HANDLE);
-    DWORD mode = 0;
-    interactiveInput_ = GetConsoleMode(input_, &mode) != 0;
-    CONSOLE_SCREEN_BUFFER_INFO info{};
-    interactiveOutput_ = GetConsoleScreenBufferInfo(output_, &info) != 0;
-    if (interactiveOutput_) {
-        originalColor_ = info.wAttributes;
-        originalOutputEncoding_ = GetConsoleOutputCP();
-        SetConsoleOutputCP(CP_UTF8);
-        if (GetConsoleMode(output_, &originalOutputMode_)) {
-            virtualTerminal_ = SetConsoleMode(output_,
-                originalOutputMode_ | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0;
-        }
-    }
+	this->_pInput = GetStdHandle(STD_INPUT_HANDLE);
+	this->_pOutput = GetStdHandle(STD_OUTPUT_HANDLE);
+	DWORD dwMode = 0;
+	this->_bInteractiveInput = GetConsoleMode(this->_pInput, &dwMode) != 0;
+	CONSOLE_SCREEN_BUFFER_INFO oInfo{};
+	this->_bInteractiveOutput = GetConsoleScreenBufferInfo(this->_pOutput, &oInfo) != 0;
+	if (this->_bInteractiveOutput) {
+		this->_wOriginalColor = oInfo.wAttributes;
+		this->_uOriginalOutputEncoding = GetConsoleOutputCP();
+		SetConsoleOutputCP(CP_UTF8);
+		if (GetConsoleMode(this->_pOutput, &this->_ulOriginalOutputMode)) {
+			this->_bVirtualTerminal = SetConsoleMode(this->_pOutput,
+				this->_ulOriginalOutputMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0;
+		}
+	}
 #endif
 }
 
-ConsoleUI::~ConsoleUI() 
-{
+ConsoleUI::~ConsoleUI() {
 #ifdef _WIN32
-    if (interactiveOutput_) {
-        std::cout.flush();
-        if (virtualTerminal_) {
-            SetConsoleMode(output_, originalOutputMode_);
-        }
-        SetConsoleTextAttribute(output_, originalColor_);
-        SetConsoleOutputCP(originalOutputEncoding_);
-    }
+	if (this->_bInteractiveOutput) {
+		std::cout.flush();
+		if (this->_bVirtualTerminal) {
+			SetConsoleMode(this->_pOutput, this->_ulOriginalOutputMode);
+		}
+		SetConsoleTextAttribute(this->_pOutput, this->_wOriginalColor);
+		SetConsoleOutputCP(this->_uOriginalOutputEncoding);
+	}
 #endif
 }
 
-bool ConsoleUI::interactive() const noexcept 
-{
+void ConsoleUI::showMenu(std::string_view strTitle,
+	std::initializer_list<std::string_view> arrOptions) const {
+	constexpr int MENU_MIN_INNER_WIDTH = 1;
+	constexpr int MENU_BORDER_WIDTH = 3;
+	const int iInner = std::max(
+		MENU_MIN_INNER_WIDTH,
+		std::min(
+			MENU_INNER_WIDTH,
+			this->getColumns() - MENU_BORDER_WIDTH
+		)
+	);
+	constexpr int MENU_TOTAL_HORIZONTAL_PADDING = 3;
+	const std::string strMargin(std::max(0, (this->getColumns() - iInner - MENU_TOTAL_HORIZONTAL_PADDING) / 2), ' ');
+	this->setColor(Tone::CYAN);
+	std::cout << strMargin;
+	rule(iInner, "╔", "╗");
+	std::cout << strMargin << "║" << fit(strTitle, iInner, true) << "║\n";
+	if (arrOptions.size()) {
+		std::cout << strMargin;
+		rule(iInner, "╠", "╣");
+		for (const auto strOption : arrOptions) {
+			std::cout << strMargin << "║";
+			this->setColor(Tone::WHITE);
+			std::cout << fit("  " + std::string(strOption), iInner);
+			this->setColor(Tone::CYAN);
+			std::cout << "║\n";
+		}
+	}
+	std::cout << strMargin;
+	rule(iInner, "╚", "╝");
+	this->setColor(Tone::DEFAULT);
+	std::cout << '\n';
+}
+
+void ConsoleUI::showMainMenu() const {
+	this->clearScreen();
+	constexpr int CONSOLE_RIGHT_MARGIN = 1;
+	const int iAvailable = this->getColumns() - CONSOLE_RIGHT_MARGIN;
+	if (iAvailable >= LOGO_WIDTH) {
+		const std::string strMargin((iAvailable + CONSOLE_RIGHT_MARGIN - LOGO_WIDTH) / 2, ' ');
+		this->setColor(Tone::CYAN);
+		for (const auto strRow : LOGO) {
+			std::cout << strMargin << strRow << '\n';
+		}
+	} else if (iAvailable >= MIN_SINGLE_LINE_TITLE_WIDTH) {
+		this->setColor(Tone::BLUE);
+		std::cout << fit("QUẢN LÝ NHÂN SỰ", iAvailable, true) << '\n';
+	} else {
+		this->setColor(Tone::BLUE);
+		const int iWidth = std::max(1, iAvailable);
+		std::cout << fit("QUẢN LÝ", iWidth, true) << '\n'
+		<< fit("NHÂN SỰ", iWidth, true) << '\n';
+	}
+	std::cout << '\n';
+	this->setColor(Tone::DEFAULT);
+	this->showMenu("ĐĂNG NHẬP", {"[1] Quản trị viên", "[2] Nhân viên", "[0] Thoát chương trình"});
+}
+
+void ConsoleUI::showPage(std::string_view strTitle) const {
+	this->clearScreen();
+	this->showMenu(strTitle, {});
+}
+
+void ConsoleUI::clearScreen() const {
 #ifdef _WIN32
-    return interactiveInput_ && interactiveOutput_;
+	if (!this->_bInteractiveOutput) {
+		std::cout << '\n';
+		return;
+	}
+	if (!this->_bVirtualTerminal) {
+		std::cout.flush();
+		CONSOLE_SCREEN_BUFFER_INFO oInfo{};
+		if (GetConsoleScreenBufferInfo(this->_pOutput, &oInfo)) {
+			const COORD coordOrigin{0, oInfo.srWindow.Top};
+			const DWORD dwCells = oInfo.dwSize.X * (oInfo.srWindow.Bottom - oInfo.srWindow.Top + 1);
+			DWORD dwWritten = 0;
+			FillConsoleOutputCharacterW(this->_pOutput, L' ', dwCells, coordOrigin, &dwWritten);
+			FillConsoleOutputAttribute(this->_pOutput, this->_wOriginalColor, dwCells, coordOrigin, &dwWritten);
+			SetConsoleCursorPosition(this->_pOutput, coordOrigin);
+		}
+		return;
+	}
 #else
-    return isatty(STDIN_FILENO) && isatty(STDOUT_FILENO);
+	if (!isatty(STDOUT_FILENO)) {
+		std::cout << '\n';
+		return;
+	}
 #endif
+	std::cout << "\x1b[2J\x1b[H" << std::flush;
 }
 
-int ConsoleUI::columns() const noexcept 
-{
+void ConsoleUI::pauseScreen() const {
+	if (this->isInteractive()) {
+		this->readLine("Nhấn Enter để quay lại");
+	}
+}
+
+void ConsoleUI::showEmployeeTable(const LinkedList<Employee>& lstEmployees) const {
+	if (lstEmployees.isEmpty()) {
+		this->showWarning("Danh sách nhân viên đang rỗng.");
+		return;
+	}
+	const int iWidth = std::max(TABLE_MIN_INNER_WIDTH, std::min(TABLE_MAX_WIDTH, this->getColumns() - 1));
+	const std::array<std::string_view, 6> arrLabels{
+		"STT", "Username", "Họ và tên", "Địa chỉ", "Điện thoại", "Email"
+	};
+	const bool bCompact = iWidth < TABLE_MIN_WIDTH;
+	const auto arrSizes = calculateTableSizes(iWidth);
+	const std::size_t nCount = bCompact ? 2 : arrSizes.size();
+	const auto fnDrawBorder = [&](
+		std::string_view strLeft,
+		std::string_view strMiddle,
+		std::string_view strRight) {
+		this->setColor(Tone::CYAN);
+		std::cout << strLeft;
+		for (std::size_t nColumnIndex = 0;
+			nColumnIndex < nCount;
+			++nColumnIndex) {
+			for (int iCellIndex = 0;
+				 iCellIndex < arrSizes[nColumnIndex] + (bCompact ? 0 : TABLE_CELL_PADDING); ++iCellIndex) {
+				std::cout << "═";
+			}
+			std::cout << (nColumnIndex + 1 == nCount ? strRight : strMiddle);
+		}
+		std::cout << '\n';
+	};
+	const auto fnDrawRow = [&](
+		const auto& arrValues,
+		Tone eTextTone) {
+		this->setColor(Tone::CYAN);
+		std::cout << "║";
+		for (std::size_t nColumnIndex = 0; nColumnIndex < nCount; ++nColumnIndex) {
+			this->setColor(eTextTone);
+			const auto szSpace = bCompact ? "" : " ";
+			std::cout << szSpace << fit(arrValues[nColumnIndex], arrSizes[nColumnIndex], !bCompact && nColumnIndex == 0) << szSpace;
+			this->setColor(Tone::CYAN);
+			std::cout << "║";
+		}
+		std::cout << '\n';
+	};
+
+	this->showMessage("Số nhân viên: " + std::to_string(lstEmployees.getSize()));
+	fnDrawBorder("╔", "╦", "╗");
+	if (bCompact) {
+		fnDrawRow(std::array<std::string_view, 2>{"Trường", "Thông tin"}, Tone::CYAN);
+	} else {
+		fnDrawRow(arrLabels, Tone::CYAN);
+	}
+	std::size_t nNumber = 0;
+	lstEmployees.traverse([&](const Employee& oEmployee) {
+		fnDrawBorder("╠", "╬", "╣");
+		const auto strOrdinal = std::to_string(++nNumber);
+		const std::array<std::string_view, 6> arrValues{strOrdinal, oEmployee.getUsername(), oEmployee.getName(),
+			oEmployee.getAddress(), oEmployee.getPhone(), oEmployee.getEmail()};
+		if (bCompact) {
+			for (std::size_t nLabelIndex = 0; nLabelIndex < arrLabels.size(); ++nLabelIndex) {
+				fnDrawRow(std::array<std::string_view, 2>{arrLabels[nLabelIndex], arrValues[nLabelIndex]}, Tone::WHITE);
+			}
+		} else {
+			fnDrawRow(arrValues, Tone::WHITE);
+		}
+	});
+	fnDrawBorder("╚", "╩", "╝");
+	this->setColor(Tone::DEFAULT);
+}
+
+int ConsoleUI::readChoice(int iMinimum, int iMaximum, bool bRetry) const {
+	for (;;) {
+		const auto strInput = this->readLine("Nhập lựa chọn");
+		int iValue = 0;
+		const auto* pEnd = strInput.data() + strInput.size();
+		const auto oParsed = std::from_chars(strInput.data(), pEnd, iValue);
+		if (oParsed.ec == std::errc{} && oParsed.ptr == pEnd && iValue >= iMinimum && iValue <= iMaximum) {
+			return iValue;
+		}
+		if (!bRetry) {
+			throw std::invalid_argument("Lựa chọn không hợp lệ.");
+		}
+		this->showError("Lựa chọn không hợp lệ. Vui lòng nhập một số trong menu.");
+	}
+}
+
+std::string ConsoleUI::readLine(std::string_view strPrompt) const {
+	std::cout << promptFor(strPrompt, this->getColumns()) << std::flush;
 #ifdef _WIN32
-    CONSOLE_SCREEN_BUFFER_INFO info{};
-    if (interactiveOutput_ && GetConsoleScreenBufferInfo(output_, &info)) {
-        return info.srWindow.Right - info.srWindow.Left + 1;
-    }
+	if (this->_bInteractiveInput) {
+		std::wstring wstrInput;
+		wchar_t wszBuffer[CONSOLE_READ_BUFFER_CAPACITY];
+		DWORD dwCount = 0;
+		do {
+			if (!ReadConsoleW(this->_pInput, wszBuffer, CONSOLE_READ_BUFFER_CAPACITY, &dwCount, nullptr) || dwCount == 0) {
+				throw EndOfInput{};
+			}
+			wstrInput.append(wszBuffer, dwCount);
+		} while (wstrInput.back() != L'\n');
+		if (wstrInput.front() == L'\x1a') {
+			throw EndOfInput{};
+		}
+		wstrInput.pop_back();
+		if (!wstrInput.empty() && wstrInput.back() == L'\r') {
+			wstrInput.pop_back();
+		}
+		if (wstrInput.empty()) {
+			return {};
+		}
+		const int iLength = static_cast<int>(wstrInput.size());
+		const int iBytes = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wstrInput.data(),
+			iLength, nullptr, 0, nullptr, nullptr);
+		if (iBytes <= 0) {
+			throw std::invalid_argument("Dữ liệu Unicode không hợp lệ.");
+		}
+		std::string strResult(iBytes, '\0');
+		WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wstrInput.data(), iLength,
+			strResult.data(), iBytes, nullptr, nullptr);
+		return strResult;
+	}
+#endif
+	std::string strResult;
+	if (!std::getline(std::cin, strResult)) {
+		throw EndOfInput{};
+	}
+	if (!strResult.empty() && strResult.back() == '\r') {
+		strResult.pop_back();
+	}
+	return strResult;
+}
+
+std::string ConsoleUI::readPassword(std::string_view strPrompt) const {
+#ifdef _WIN32
+	if (this->_bInteractiveInput) {
+		std::cout << promptFor(strPrompt, this->getColumns()) << std::flush;
+		WORD wRepeats = 0;
+		int iKey = 0;
+		return masked([&] {
+			while (wRepeats == 0) {
+				INPUT_RECORD oEvent{};
+				DWORD dwCount = 0;
+				if (!ReadConsoleInputW(this->_pInput, &oEvent, 1, &dwCount) || dwCount == 0) {
+					return -1;
+				}
+				if (oEvent.EventType == KEY_EVENT && oEvent.Event.KeyEvent.bKeyDown
+					&& oEvent.Event.KeyEvent.uChar.UnicodeChar != 0) {
+					iKey = oEvent.Event.KeyEvent.uChar.UnicodeChar;
+					wRepeats = oEvent.Event.KeyEvent.wRepeatCount;
+				}
+			}
+			--wRepeats;
+			return iKey;
+		});
+	}
 #else
-    winsize size{};
-    if (isatty(STDOUT_FILENO) && ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_col) {
-        return size.ws_col;
-    }
+	if (isatty(STDIN_FILENO)) {
+		TerminalMode oTerminal;
+		std::cout << promptFor(strPrompt, this->getColumns()) << std::flush;
+		return masked([] {
+			return std::cin.get();
+		});
+	}
 #endif
-    return 100;
+	auto strResult = this->readLine(strPrompt);
+	std::cout << std::string(std::min(strResult.size(), MAX_PASSWORD_LENGTH), '*') << '\n';
+	return strResult;
 }
 
-void ConsoleUI::color(Tone tone) const 
-{
+bool ConsoleUI::confirm(std::string_view strPrompt, bool bRetry) const {
+	for (;;) {
+		this->setColor(Tone::YELLOW);
+		const auto strResult = this->readLine(strPrompt);
+		this->setColor(Tone::DEFAULT);
+		if (strResult == "c" || strResult == "C" || strResult == "y" || strResult == "Y") {
+			return true;
+		}
+		if (strResult == "k" || strResult == "K" || strResult == "n" || strResult == "N" || strResult.empty()) {
+			return false;
+		}
+		if (!bRetry) {
+			throw std::invalid_argument("Xác nhận không hợp lệ.");
+		}
+		this->showWarning("Nhập Y để xác nhận hoặc N để hủy.");
+	}
+}
+
+void ConsoleUI::show(const Employee& oEmployee) const {
+	std::cout << '\n';
+	constexpr int PROFILE_MIN_WIDTH = 2;
+	const int iWidth = std::max(
+		PROFILE_MIN_WIDTH,
+		std::min(
+			PROFILE_MAX_WIDTH,
+			this->getColumns() - PROFILE_MARGIN
+		)
+	);
+	const auto fnRow = [&](
+		std::string_view strValue,
+		bool bTitle = false) {
+		this->setColor(Tone::CYAN);
+		std::cout << "║ ";
+		this->setColor(bTitle ? Tone::CYAN : Tone::WHITE);
+		std::cout << fit(strValue, iWidth, bTitle);
+		this->setColor(Tone::CYAN);
+		std::cout << " ║\n";
+	};
+
+	this->setColor(Tone::CYAN);
+	rule(iWidth + PROFILE_BORDER_PADDING, "╔", "╗");
+	fnRow("THÔNG TIN NHÂN VIÊN", true);
+	rule(iWidth + PROFILE_BORDER_PADDING, "╠", "╣");
+
+	std::ostringstream oProfile;
+	oProfile << oEmployee;
+	std::istringstream oLines(oProfile.str());
+	std::string strLine;
+	while (std::getline(oLines, strLine)) {
+		forEachWrappedLine(strLine, iWidth, fnRow);
+	}
+	rule(iWidth + PROFILE_BORDER_PADDING, "╚", "╝");
+	this->setColor(Tone::DEFAULT);
+}
+
+void ConsoleUI::showMessage(std::string_view strMessage) const {
+	std::cout << strMessage << '\n';
+}
+
+void ConsoleUI::showSuccess(std::string_view strMessage) const { 
+	this->showStatus(Tone::GREEN, "THÀNH CÔNG", strMessage);
+}
+
+void ConsoleUI::showError(std::string_view strMessage) const { 
+	this->showStatus(Tone::RED, "LỖI", strMessage);
+}
+
+void ConsoleUI::showWarning(std::string_view strMessage) const { 
+	this->showStatus(Tone::YELLOW, "CẢNH BÁO", strMessage);
+}
+
+int ConsoleUI::getColumns() const noexcept {
 #ifdef _WIN32
-    if (interactiveOutput_) {
-        constexpr WORD PALETTE[] = {0, 9, 11, 15, 10, 14, 12};
-        std::cout.flush();
-        SetConsoleTextAttribute(output_, tone == Tone::Default ? originalColor_
-            : (originalColor_ & 0xf0) | PALETTE[static_cast<int>(tone)]);
-    }
+	CONSOLE_SCREEN_BUFFER_INFO oInfo{};
+	if (this->_bInteractiveOutput && GetConsoleScreenBufferInfo(this->_pOutput, &oInfo)) {
+		return oInfo.srWindow.Right - oInfo.srWindow.Left + 1;
+	}
 #else
-    if (isatty(STDOUT_FILENO)) {
-        constexpr const char* PALETTE[] = {"0", "94", "96", "97", "92", "93", "91"};
-        std::cout << "\x1b[" << PALETTE[static_cast<int>(tone)] << 'm';
-    }
+	winsize oSize{};
+	if (isatty(STDOUT_FILENO) && ioctl(STDOUT_FILENO, TIOCGWINSZ, &oSize) == 0 && oSize.ws_col) {
+		return oSize.ws_col;
+	}
 #endif
+	return DEFAULT_CONSOLE_WIDTH;
 }
 
-void ConsoleUI::clearScreen() const 
-{
+bool ConsoleUI::isInteractive() const noexcept {
 #ifdef _WIN32
-    if (!interactiveOutput_) {
-        std::cout << '\n';
-        return;
-    }
-    if (!virtualTerminal_) {
-        std::cout.flush();
-        CONSOLE_SCREEN_BUFFER_INFO info{};
-        if (GetConsoleScreenBufferInfo(output_, &info)) {
-            const COORD origin{0, info.srWindow.Top};
-            const DWORD cells = info.dwSize.X * (info.srWindow.Bottom - info.srWindow.Top + 1);
-            DWORD written = 0;
-            FillConsoleOutputCharacterW(output_, L' ', cells, origin, &written);
-            FillConsoleOutputAttribute(output_, originalColor_, cells, origin, &written);
-            SetConsoleCursorPosition(output_, origin);
-        }
-        return;
-    }
+	return this->_bInteractiveInput && this->_bInteractiveOutput;
 #else
-    if (!isatty(STDOUT_FILENO)) {
-        std::cout << '\n';
-        return;
-    }
+	return isatty(STDIN_FILENO) && isatty(STDOUT_FILENO);
 #endif
-    std::cout << "\x1b[2J\x1b[H" << std::flush;
 }
 
-void ConsoleUI::mainMenu() const 
-{
-    clearScreen();
-    const int available = columns() - 1;
-    if (available >= LOGO_WIDTH) {
-        const std::string margin((available + 1 - LOGO_WIDTH) / 2, ' ');
-        color(Tone::Cyan);
-        for (const auto row : LOGO) {
-            std::cout << margin << row << '\n';
-        }
-    } else if (available >= 16) {
-        color(Tone::Blue);
-        std::cout << fit("QUẢN LÝ NHÂN SỰ", available, true) << '\n';
-    } else {
-        color(Tone::Blue);
-        const int width = std::max(1, available);
-        std::cout << fit("QUẢN LÝ", width, true) << '\n'
-                  << fit("NHÂN SỰ", width, true) << '\n';
-    }
-    std::cout << '\n';
-    color(Tone::Default);
-    menu("ĐĂNG NHẬP", {"[1] Quản trị viên", "[2] Nhân viên", "[0] Thoát chương trình"});
+void ConsoleUI::showStatus(Tone eTone, std::string_view strLabel, std::string_view strMessage) const {
+	this->setColor(eTone);
+	std::cout << '[' << strLabel << "] " << strMessage << '\n';
+	this->setColor(Tone::DEFAULT);
 }
 
-void ConsoleUI::page(std::string_view title) const 
-{
-    clearScreen();
-    menu(title, {});
-}
-
-void ConsoleUI::menu(std::string_view title, std::initializer_list<std::string_view> options) const 
-{
-    const int inner = std::max(1, std::min(52, columns() - 3));
-    const std::string margin(std::max(0, (columns() - inner - 3) / 2), ' ');
-    color(Tone::Cyan);
-    std::cout << margin;
-    rule(inner, "╔", "╗");
-    std::cout << margin << "║" << fit(title, inner, true) << "║\n";
-    if (options.size()) {
-        std::cout << margin;
-        rule(inner, "╠", "╣");
-        for (const auto option : options) {
-            std::cout << margin << "║";
-            color(Tone::White);
-            std::cout << fit("  " + std::string(option), inner);
-            color(Tone::Cyan);
-            std::cout << "║\n";
-        }
-    }
-    std::cout << margin;
-    rule(inner, "╚", "╝");
-    color(Tone::Default);
-    std::cout << '\n';
-}
-
-void ConsoleUI::pauseScreen() const 
-{
-    if (interactive()) {
-        line("Nhấn Enter để quay lại");
-    }
-}
-
-void ConsoleUI::status(Tone tone, std::string_view label, std::string_view value) const 
-{
-    color(tone);
-    std::cout << '[' << label << "] " << value << '\n';
-    color(Tone::Default);
-}
-
-void ConsoleUI::success(std::string_view value) const 
-{ 
-    status(Tone::Green, "THÀNH CÔNG", value); 
-}
-void ConsoleUI::error(std::string_view value) const 
-{ 
-    status(Tone::Red, "LỖI", value); 
-}
-void ConsoleUI::warning(std::string_view value) const 
-{ 
-    status(Tone::Yellow, "CẢNH BÁO", value); 
-}
-
-std::string ConsoleUI::line(std::string_view prompt) const 
-{
-    std::cout << promptFor(prompt, columns()) << std::flush;
+void ConsoleUI::setColor(Tone eTone) const {
 #ifdef _WIN32
-    if (interactiveInput_) {
-        std::wstring wide;
-        wchar_t buffer[256];
-        DWORD count = 0;
-        do {
-            if (!ReadConsoleW(input_, buffer, 256, &count, nullptr) || count == 0) {
-                throw EndOfInput{};
-            }
-            wide.append(buffer, count);
-        } while (wide.back() != L'\n');
-        if (wide.front() == L'\x1a') {
-            throw EndOfInput{};
-        }
-        wide.pop_back();
-        if (!wide.empty() && wide.back() == L'\r') {
-            wide.pop_back();
-        }
-        if (wide.empty()) {
-            return {};
-        }
-        const int length = static_cast<int>(wide.size());
-        const int bytes = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(),
-                                              length, nullptr, 0, nullptr, nullptr);
-        if (bytes <= 0) {
-            throw std::invalid_argument("Dữ liệu Unicode không hợp lệ.");
-        }
-        std::string result(bytes, '\0');
-        WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(), length,
-                            result.data(), bytes, nullptr, nullptr);
-        return result;
-    }
-#endif
-    std::string result;
-    if (!std::getline(std::cin, result)) {
-        throw EndOfInput{};
-    }
-    if (!result.empty() && result.back() == '\r') {
-        result.pop_back();
-    }
-    return result;
-}
-
-std::string ConsoleUI::password(std::string_view prompt) const 
-{
-#ifdef _WIN32
-    if (interactiveInput_) {
-        std::cout << promptFor(prompt, columns()) << std::flush;
-        WORD repeats = 0;
-        int key = 0;
-        return masked([&] {
-            while (repeats == 0) {
-                INPUT_RECORD event{};
-                DWORD count = 0;
-                if (!ReadConsoleInputW(input_, &event, 1, &count) || count == 0) {
-                    return -1;
-                }
-                if (event.EventType == KEY_EVENT && event.Event.KeyEvent.bKeyDown
-                    && event.Event.KeyEvent.uChar.UnicodeChar != 0) {
-                    key = event.Event.KeyEvent.uChar.UnicodeChar;
-                    repeats = event.Event.KeyEvent.wRepeatCount;
-                }
-            }
-            --repeats;
-            return key;
-        });
-    }
+	if (this->_bInteractiveOutput) {
+		constexpr WORD PALETTE[] = {0, 9, 11, 15, 10, 14, 12};
+		std::cout.flush();
+		SetConsoleTextAttribute(this->_pOutput, eTone == Tone::DEFAULT ? this->_wOriginalColor
+				: (this->_wOriginalColor & 0xf0) | PALETTE[static_cast<int>(eTone)]);
+	}
 #else
-    if (isatty(STDIN_FILENO)) {
-        TerminalMode terminal;
-        std::cout << promptFor(prompt, columns()) << std::flush;
-        return masked([] { return std::cin.get(); });
-    }
+	if (isatty(STDOUT_FILENO)) {
+		constexpr const char* PALETTE[] = {"0", "94", "96", "97", "92", "93", "91"};
+		std::cout << "\x1b[" << PALETTE[static_cast<int>(eTone)] << 'm';
+	}
 #endif
-    auto result = line(prompt);
-    std::cout << std::string(result.size() < 128 ? result.size() : 128, '*') << '\n';
-    return result;
-}
-
-int ConsoleUI::choice(int minimum, int maximum, bool retry) const 
-{
-    for (;;) {
-        const auto input = line("Nhập lựa chọn");
-        int value = 0;
-        const auto end = input.data() + input.size();
-        const auto parsed = std::from_chars(input.data(), end, value);
-        if (parsed.ec == std::errc{} && parsed.ptr == end && value >= minimum && value <= maximum) {
-            return value;
-        }
-        if (!retry) {
-            throw std::invalid_argument("Lựa chọn không hợp lệ.");
-        }
-        error("Lựa chọn không hợp lệ. Vui lòng nhập một số trong menu.");
-    }
-}
-
-bool ConsoleUI::confirm(std::string_view prompt, bool retry) const 
-{
-    for (;;) {
-        color(Tone::Yellow);
-        const auto result = line(prompt);
-        color(Tone::Default);
-        if (result == "c" || result == "C" || result == "y" || result == "Y") {
-            return true;
-        }
-        if (result == "k" || result == "K" || result == "n" || result == "N" || result.empty()) {
-            return false;
-        }
-        if (!retry) {
-            throw std::invalid_argument("Xác nhận không hợp lệ.");
-        }
-        warning("Nhập Y để xác nhận hoặc N để hủy.");
-    }
-}
-
-
-void ConsoleUI::employeeTable(const LinkedList<Employee>& employees) const 
-{
-    if (employees.isEmpty()) {
-        warning("Danh sách nhân viên đang rỗng.");
-        return;
-    }
-    const int width = std::max(8, std::min(110, columns() - 1));
-    const std::array<std::string_view, 6> labels{
-        "STT", "Username", "Họ và tên", "Địa chỉ", "Điện thoại", "Email"
-    };
-    std::array<int, 6> sizes{3, 8, 9, 7, 10, 5};
-    const int minimum = 61;
-    const bool compact = width < minimum;
-    if (compact) {
-        sizes[0] = std::min(12, (width - 3) / 2);
-        sizes[1] = width - 3 - sizes[0];
-    } else {
-        constexpr int GROWTH[] = {5, 2, 3, 1, 4, 5, 2, 3, 5, 2, 3, 5};
-        for (int extra = 0; extra < width - minimum; ++extra) {
-            ++sizes[GROWTH[extra % std::size(GROWTH)]];
-        }
-    }
-    const std::size_t count = compact ? 2 : sizes.size();
-    const auto border = [&](std::string_view left, std::string_view middle, std::string_view right) {
-        color(Tone::Cyan);
-        std::cout << left;
-        for (std::size_t i = 0; i < count; ++i) {
-            for (int cell = 0; cell < sizes[i] + (compact ? 0 : 2); ++cell) {
-                std::cout << "═";
-            }
-            std::cout << (i + 1 == count ? right : middle);
-        }
-        std::cout << '\n';
-    };
-    const auto row = [&](const auto& values, Tone textTone) {
-        color(Tone::Cyan);
-        std::cout << "║";
-        for (std::size_t i = 0; i < count; ++i) {
-            color(textTone);
-            const auto space = compact ? "" : " ";
-            std::cout << space << fit(values[i], sizes[i], !compact && i == 0) << space;
-            color(Tone::Cyan);
-            std::cout << "║";
-        }
-        std::cout << '\n';
-    };
-
-    message("Số nhân viên: " + std::to_string(employees.getSize()));
-    border("╔", "╦", "╗");
-    if (compact) {
-        row(std::array<std::string_view, 2>{"Trường", "Thông tin"}, Tone::Cyan);
-    } else {
-        row(labels, Tone::Cyan);
-    }
-    std::size_t number = 0;
-    employees.traverse([&](const Employee& employee) {
-        border("╠", "╬", "╣");
-        const auto ordinal = std::to_string(++number);
-        const std::array<std::string_view, 6> values{ordinal, employee.username(), employee.name(),
-            employee.address(), employee.phone(), employee.email()};
-        if (compact) {
-            for (std::size_t i = 0; i < labels.size(); ++i) {
-                row(std::array<std::string_view, 2>{labels[i], values[i]}, Tone::White);
-            }
-        } else {
-            row(values, Tone::White);
-        }
-    });
-    border("╚", "╩", "╝");
-    color(Tone::Default);
-}
-
-void ConsoleUI::show(const Employee& employee) const 
-{
-    std::cout << '\n';
-    const int width = std::max(2, std::min(68, columns() - 5));
-    const auto row = [&](std::string_view value, bool title = false) {
-        color(Tone::Cyan);
-        std::cout << "║ ";
-        color(title ? Tone::Cyan : Tone::White);
-        std::cout << fit(value, width, title);
-        color(Tone::Cyan);
-        std::cout << " ║\n";
-    };
-
-    color(Tone::Cyan);
-    rule(width + 2, "╔", "╗");
-    row("THÔNG TIN NHÂN VIÊN", true);
-    rule(width + 2, "╠", "╣");
-
-    std::ostringstream profile;
-    profile << employee;
-    std::istringstream lines(profile.str());
-    std::string line;
-    while (std::getline(lines, line)) {
-        const std::string_view value(line);
-        std::size_t start = 0;
-        std::size_t offset = 0;
-        int used = 0;
-        while (offset < value.size()) {
-            const auto previous = offset;
-            std::uint32_t code = 0;
-            Utf8::next(value, offset, code);
-            const int cells = Utf8::width(code);
-            if (used + cells > width) {
-                row(value.substr(start, previous - start));
-                start = previous;
-                used = 0;
-            }
-            used += cells;
-        }
-        row(value.substr(start));
-    }
-    rule(width + 2, "╚", "╝");
-    color(Tone::Default);
-}
-
-void ConsoleUI::message(std::string_view message) const 
-{
-    std::cout << message << '\n';
 }
