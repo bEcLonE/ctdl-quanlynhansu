@@ -39,8 +39,7 @@ Mật khẩu của `demo` thay đổi sau lần đăng nhập đầu tiên thàn
 - `src/` có chương trình, menu, giao diện, mô hình dữ liệu, nghiệp vụ và lưu tệp.
 - `include/` có khai báo và các cấu trúc dữ liệu template.
 - `data/` chứa dữ liệu sử dụng. `tests/` có dữ liệu kiểm thử tự tạo.
-- [AUDIT.md](AUDIT.md) ghi kết quả rà soát, kiểm thử và giới hạn. [REPORT.md](REPORT.md) có nội dung báo cáo Word và kịch bản video.
 
 ## Bản chuẩn hóa C++ Coding Standard V2
 
-Mã nguồn trong gói này đã được chuẩn hóa tên biến/hàm, cách trình bày, comment và chia nhỏ các hàm cần thiết. Xem [CODING_STANDARD_CHANGES.md](CODING_STANDARD_CHANGES.md) để biết các thay đổi và giới hạn kiểm chứng. Bản giao nộp không chứa file thực thi Windows cũ; hãy biên dịch lại bằng lệnh ở đầu tài liệu.
+Mã nguồn trong gói này đã được chuẩn hóa tên biến/hàm, cách trình bày, comment và chia nhỏ các hàm cần thiết. Bản giao nộp không chứa file thực thi Windows cũ; hãy biên dịch lại bằng lệnh ở đầu tài liệu.

@@ -5,3 +5,7 @@
 /data/*.txt.tmp
 /data/*.txt.bak
 /tests/__pycache__/
+/AUDIT.md
+/CODING_STANDARD_CHANGES.md
+/QUY_UOC_FORMAT.md
+/REPORT.md
