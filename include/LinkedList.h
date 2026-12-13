@@ -9,14 +9,8 @@
 template<class T>
 class LinkedList {
 public:
-	/**********************************************************
-	 * @Description Khởi tạo danh sách rỗng.
-	 **********************************************************/
 	LinkedList() = default;
 
-	/**********************************************************
-	 * @Description Sao chép sâu các nút từ danh sách nguồn.
-	 **********************************************************/
 	LinkedList(const LinkedList& oOther) {
 		LinkedList oListCopy;
 		oOther.traverse([&](const T& oValue) {
@@ -25,10 +19,6 @@ public:
 		this->swap(oListCopy);
 	}
 
-	/**********************************************************
-	 * @Description Gán danh sách bằng bản sao sâu.
-	 * @return Tham chiếu đến danh sách hiện tại.
-	 **********************************************************/
 	LinkedList& operator=(const LinkedList& oOther) {
 		if (this != &oOther) {
 			LinkedList oListCopy(oOther);
@@ -37,16 +27,12 @@ public:
 		return *this;
 	}
 
-	/**********************************************************
-	 * @Description Giải phóng toàn bộ nút của danh sách.
-	 **********************************************************/
 	~LinkedList() {
 		this->clear();
 	}
 
 	/**********************************************************
 	 * @Description Thêm một phần tử vào đầu danh sách.
-	 * @return Tham chiếu đến giá trị vừa thêm.
 	 **********************************************************/
 	T& insertHead(const T& oValue) {
 		auto* pNode = new Node<T>(oValue);
@@ -61,7 +47,6 @@ public:
 
 	/**********************************************************
 	 * @Description Thêm một phần tử vào cuối danh sách.
-	 * @return Tham chiếu đến giá trị vừa thêm.
 	 **********************************************************/
 	T& insertTail(const T& oValue) {
 		auto* pNode = new Node<T>(oValue);
@@ -89,7 +74,6 @@ public:
 
 	/**********************************************************
 	 * @Description Gỡ phần tử đầu tiên thỏa điều kiện.
-	 * @return true nếu đã gỡ phần tử; false nếu không tìm thấy.
 	 **********************************************************/
 	template<class Predicate>
 	bool removeByKey(Predicate fnMatches) {
@@ -174,7 +158,6 @@ public:
 
 	/**********************************************************
 	 * @Description Lấy số phần tử.
-	 * @return Số phần tử hiện có trong danh sách.
 	 **********************************************************/
 	std::size_t getSize() const noexcept {
 		return this->_nSize;
@@ -182,7 +165,6 @@ public:
 
 	/**********************************************************
 	 * @Description Kiểm tra danh sách rỗng.
-	 * @return true nếu danh sách rỗng; false nếu không.
 	 **********************************************************/
 	bool isEmpty() const noexcept {
 		return !this->_pHead;
@@ -196,6 +178,7 @@ public:
 		}
 	}
 
+	// less must not throw while the links are being rearranged.
 	/**********************************************************
 	 * @Description Sắp xếp bằng merge sort trên liên kết.
 	 * @attention Bộ so sánh phải noexcept để bảo vệ liên kết nút.
@@ -239,26 +222,22 @@ private:
 
 	/**********************************************************
 	 * @Description Sắp xếp các nút bằng phép trộn đệ quy.
-	 * @return Con trỏ đến nút đầu của danh sách đã sắp xếp.
 	 **********************************************************/
 	template<class Less>
 	static Node<T>* mergeSort(Node<T>* pHead, const Less& fnLess) {
 		if (!pHead || !pHead->_pNext) {
 			return pHead;
 		}
-		// Con trỏ nhanh đi hai bước để tìm điểm chia danh sách.
 		auto* pMiddle = pHead;
 		for (auto* pFast = pHead->_pNext; pFast && pFast->_pNext; pFast = pFast->_pNext->_pNext) {
 			pMiddle = pMiddle->_pNext;
 		}
-		// Tách danh sách thành hai nửa độc lập trước khi sắp xếp đệ quy.
 		auto* pRight = pMiddle->_pNext;
 		pMiddle->_pNext = nullptr;
 		auto* pLeft = LinkedList::mergeSort(pHead, fnLess);
 		pRight = LinkedList::mergeSort(pRight, fnLess);
 		Node<T>* pResult = nullptr;
 		auto** pNext = &pResult;
-		// Trộn bằng cách nối lại nút; ưu tiên nửa trái nếu hai giá trị bằng nhau.
 		while (pLeft && pRight) {
 			auto*& pSelected = fnLess(std::as_const(pRight->_tValue), std::as_const(pLeft->_tValue))
 			? pRight : pLeft;

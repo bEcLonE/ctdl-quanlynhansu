@@ -35,7 +35,7 @@ public:
 	/**********************************************************
 	 * @Description Cập nhật một trường hồ sơ.
 	 **********************************************************/
-	void updateEmployee(std::string_view strUsername, const ProfileField eField, std::string strValue);
+	void updateEmployee(std::string_view strUsername, ProfileField eField, std::string strValue);
 	/**********************************************************
 	 * @Description Sắp xếp nhân viên theo họ tên.
 	 **********************************************************/
@@ -48,7 +48,6 @@ public:
 	Employee readProfile(std::string_view strUsername) const;
 	/**********************************************************
 	 * @Description Lấy danh sách nhân viên.
-	 * @return Tham chiếu const đến danh sách nhân viên.
 	 **********************************************************/
 	const LinkedList<Employee>& getEmployees() const noexcept {
 		return this->_oEmployees;
@@ -56,7 +55,6 @@ public:
 
 	/**********************************************************
 	 * @Description Lấy chỉ mục AVL.
-	 * @return Tham chiếu const đến cây chỉ mục AVL.
 	 **********************************************************/
 	const AvlTree<Employee*>& getIndex() const noexcept {
 		return this->_oTreeIndex;
@@ -69,13 +67,7 @@ private:
 	 * @return Tham chiếu đến nhân viên đang được quản lý.
 	 * @attention Ném invalid_argument nếu không tìm thấy tài khoản.
 	 **********************************************************/
-	Employee& requireEmployee(std::string_view strUsername);
-	/**********************************************************
-	 * @Description Lấy nhân viên ở chế độ chỉ đọc hoặc báo lỗi khi không có.
-	 * @return Tham chiếu const đến nhân viên đang được quản lý.
-	 * @attention Ném invalid_argument nếu không tìm thấy tài khoản.
-	 **********************************************************/
-	const Employee& requireEmployee(std::string_view strUsername) const;
+	Employee& requireEmployee(std::string_view strUsername) const;
 	/**********************************************************
 	 * @Description Ghi và cập nhật mật khẩu của nhân viên.
 	 **********************************************************/

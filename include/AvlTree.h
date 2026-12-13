@@ -83,7 +83,6 @@ private:
 
 	/**********************************************************
 	 * @Description Lấy chiều cao nút.
-	 * @return Chiều cao của nút hoặc 0 nếu nút rỗng.
 	 **********************************************************/
 	static int getHeight(const Link& pEntry) noexcept {
 		return pEntry ? pEntry->_iHeight : 0;
@@ -100,7 +99,6 @@ private:
 
 	/**********************************************************
 	 * @Description Tính độ lệch chiều cao.
-	 * @return Hiệu chiều cao cây con trái và cây con phải.
 	 **********************************************************/
 	static int getBalance(const Link& pEntry) noexcept {
 		return AvlTree::getHeight(pEntry->_pLeft) - AvlTree::getHeight(pEntry->_pRight);
@@ -138,14 +136,12 @@ private:
 			return;
 		}
 		AvlTree::refresh(*oRoot);
-		// Cây lệch trái: xoay kép trái-phải nếu cây con trái lệch phải.
 		if (AvlTree::getBalance(oRoot) > 1) {
 			if (AvlTree::getBalance(oRoot->_pLeft) < 0) {
 				AvlTree::rotateLeft(oRoot->_pLeft);
 			}
 			AvlTree::rotateRight(oRoot);
 		} else if (AvlTree::getBalance(oRoot) < -1) {
-			// Cây lệch phải: xoay kép phải-trái nếu cây con phải lệch trái.
 			if (AvlTree::getBalance(oRoot->_pRight) > 0) {
 				AvlTree::rotateRight(oRoot->_pRight);
 			}
@@ -173,7 +169,6 @@ private:
 
 	/**********************************************************
 	 * @Description Tách nút nhỏ nhất.
-	 * @return Con trỏ sở hữu nút nhỏ nhất vừa được tách.
 	 **********************************************************/
 	static Link detachMin(Link& oRoot) noexcept {
 		if (!oRoot->_pLeft) {
@@ -216,7 +211,7 @@ private:
 	 * @Description Duyệt cây theo thứ tự yêu cầu.
 	 **********************************************************/
 	template<class Visitor>
-	static void traverse(const Entry* pEntry, Visitor& fnVisit, const Order eOrder) {
+	static void traverse(const Entry* pEntry, Visitor& fnVisit, Order eOrder) {
 		if (!pEntry) {
 			return;
 		}

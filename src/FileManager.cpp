@@ -30,7 +30,7 @@ namespace {
 
 	/**********************************************************
 	 * @Description Tạo thông điệp lỗi kèm đường dẫn nguồn.
-	 * @return Đối tượng runtime_error có đường dẫn phục vụ chẩn đoán.
+	 * @attention Đối tượng runtime_error có đường dẫn phục vụ chẩn đoán.
 	 **********************************************************/
 	std::runtime_error fileError(const fs::path& pathFile, const char* szMessage) {
 		return std::runtime_error(std::string(szMessage) + " [" + pathFile.u8string() + "]");
@@ -38,8 +38,8 @@ namespace {
 
 	/**********************************************************
 	 * @Description Xác minh đường dẫn trỏ tới tệp thường.
-	 * @return true nếu là tệp thường; false nếu tệp chưa tồn tại.
-	 * @attention Ném ngoại lệ nếu đường dẫn không phải tệp thường.
+	 * @attention false nếu tệp chưa tồn tại;
+	 *            Ném ngoại lệ nếu không phải tệp thường.
 	 **********************************************************/
 	bool isRegularFile(const fs::path& pathFile) {
 		const auto oStatus = fs::symlink_status(pathFile);
@@ -54,8 +54,8 @@ namespace {
 
 	/**********************************************************
 	 * @Description Mở tệp đầu vào ở chế độ nhị phân.
-	 * @return Luồng nhập đã mở ở chế độ nhị phân.
-	 * @attention Ném ngoại lệ nếu thiếu tệp hoặc không mở được.
+	 * @attention Luồng đã mở;
+	 *            Ném ngoại lệ nếu thiếu tệp hoặc không mở được.
 	 **********************************************************/
 	std::ifstream openInput(const fs::path& pathFile) {
 		if (!isRegularFile(pathFile)) {
@@ -117,7 +117,7 @@ namespace {
 
 	/**********************************************************
 	 * @Description Tạo nội dung bốn dòng để lưu hồ sơ nhân viên.
-	 * @return Chuỗi UTF-8 gồm họ tên, địa chỉ, điện thoại và email.
+	 * @attention Chuỗi UTF-8 gồm họ tên, địa chỉ, điện thoại và email.
 	 **********************************************************/
 	std::string buildProfileText(const Employee& oEmployee) {
 		return oEmployee.getName() + '\n' + oEmployee.getAddress() + '\n'

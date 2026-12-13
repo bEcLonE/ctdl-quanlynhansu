@@ -6,10 +6,6 @@
 #include <utility>
 
 namespace {
-	/**********************************************************
-	 * @Description Hiển thị menu chọn trường hồ sơ cần cập nhật.
-	 * @return Trường được chọn hoặc std::nullopt khi quay lại.
-	 **********************************************************/
 	std::optional<ProfileField> selectField(const ConsoleUI& oUi) {
 		oUi.clearScreen();
 		oUi.showMenu("CHỌN TRƯỜNG HỒ SƠ", {"[1] Họ tên", "[2] Địa chỉ", "[3] Số điện thoại",
@@ -46,7 +42,7 @@ void Application::run() {
 	}
 }
 
-bool Application::login(const bool bAdministrator) {
+bool Application::login(bool bAdministrator) {
 	this->_oUi.showPage(bAdministrator ? "ĐĂNG NHẬP QUẢN TRỊ VIÊN" : "ĐĂNG NHẬP NHÂN VIÊN");
 	this->_oUi.showMessage("Nhấn Enter ở Username để quay lại.");
 	constexpr int MAX_ATTEMPTS = 3;

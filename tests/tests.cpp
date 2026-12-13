@@ -54,7 +54,6 @@ namespace {
 
 	/**********************************************************
 	 * @Description Tạo nhân viên có hồ sơ hợp lệ cho kiểm thử.
-	 * @return Nhân viên có thông tin hồ sơ hợp lệ và mật khẩu mặc định.
 	 **********************************************************/
 	Employee createTestEmployee(const std::string& strUsername, const std::string& strName) {
 		Employee oEmployee(strUsername, Employee::DEFAULT_PASSWORD);
@@ -153,6 +152,9 @@ namespace {
 		testLinkedListExceptionSafety();
 	}
 
+	/**********************************************************
+	 * @Description Kiểm tra AVL, thứ tự duyệt, Unicode và kiểm tra dữ liệu.
+	 **********************************************************/
 	/**********************************************************
 	 * @Description Kiểm tra xoay AVL và ba thứ tự duyệt.
 	 **********************************************************/
@@ -385,10 +387,6 @@ namespace {
 	}
 }
 
-/**********************************************************
- * @Description Chạy các nhóm kiểm thử cấu trúc dữ liệu và dịch vụ.
- * @return 0 nếu tất cả kiểm thử thành công; 1 nếu có ngoại lệ.
- **********************************************************/
 int main() {
 	try {
 		testListAndAdapters();

@@ -23,12 +23,10 @@ public:
 private:
 	/**********************************************************
 	 * @Description Xác thực tài khoản theo vai trò.
-	 * @return true để tiếp tục vòng lặp chính; false để kết thúc ứng dụng.
 	 **********************************************************/
-	bool login(const bool bAdministrator);
+	bool login(bool bAdministrator);
 	/**********************************************************
 	 * @Description Hoàn tất bước đổi mật khẩu khi đăng nhập lần đầu.
-	 * @return true nếu có thể tiếp tục vào menu nhân viên; false nếu không.
 	 **********************************************************/
 	bool completeFirstLogin(const Employee& oEmployee);
 	/**********************************************************

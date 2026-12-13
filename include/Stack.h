@@ -15,7 +15,6 @@ public:
 
 	/**********************************************************
 	 * @Description Gỡ phần tử đỉnh.
-	 * @return true nếu đã gỡ phần tử; false nếu ngăn xếp rỗng.
 	 **********************************************************/
 	bool pop() noexcept {
 		return this->_oItems.removeHead();
@@ -23,7 +22,6 @@ public:
 
 	/**********************************************************
 	 * @Description Xem phần tử đỉnh.
-	 * @return Con trỏ đến phần tử đỉnh hoặc nullptr nếu rỗng.
 	 **********************************************************/
 	const T* peek() const noexcept {
 		return this->_oItems.getFront();
@@ -31,7 +29,6 @@ public:
 
 	/**********************************************************
 	 * @Description Kiểm tra ngăn xếp rỗng.
-	 * @return true nếu ngăn xếp rỗng; false nếu không.
 	 **********************************************************/
 	bool isEmpty() const noexcept {
 		return this->_oItems.isEmpty();

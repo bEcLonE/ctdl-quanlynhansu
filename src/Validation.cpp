@@ -12,31 +12,19 @@ namespace {
 	constexpr std::size_t MAX_EMAIL_LENGTH = 254;
 	constexpr std::size_t MAX_EMAIL_LOCAL_LENGTH = 64;
 	constexpr std::size_t MAX_DOMAIN_LABEL_LENGTH = 63;
-	/**********************************************************
-	 * @Description Kiểm tra chữ cái ASCII hoặc chữ số ASCII.
-	 * @return true nếu ký tự thuộc một trong hai nhóm trên.
-	 **********************************************************/
-	bool isAlnum(const char cValue) noexcept {
+	bool isAlnum(char cValue) noexcept {
 		return (cValue >= 'A' && cValue <= 'Z') 
 			|| (cValue >= 'a' && cValue <= 'z')
 			|| (cValue >= '0' && cValue <= '9');
 	}
 
-	/**********************************************************
-	 * @Description Kiểm tra mã Unicode thuộc các khoảng chữ Latin được hỗ trợ.
-	 * @return true nếu mã thuộc một trong các khoảng được kiểm tra.
-	 **********************************************************/
-	bool isLatinLetter(const std::uint32_t uCode) noexcept {
+	bool isLatinLetter(std::uint32_t uCode) noexcept {
 		return (uCode >= 'A' && uCode <= 'Z') || (uCode >= 'a' && uCode <= 'z')
 			|| (uCode >= 0xc0 && uCode <= 0xd6) || (uCode >= 0xd8 && uCode <= 0xf6)
 			|| (uCode >= 0xf8 && uCode <= 0x24f) || (uCode >= 0x1e00 && uCode <= 0x1eff);
 	}
 
-	/**********************************************************
-	 * @Description Kiểm tra dấu kết hợp Unicode dùng trong tiếng Việt.
-	 * @return true nếu mã là một trong các dấu được hỗ trợ.
-	 **********************************************************/
-	bool isVietnameseMark(const std::uint32_t uCode) noexcept {
+	bool isVietnameseMark(std::uint32_t uCode) noexcept {
 		return uCode == 0x300 || uCode == 0x301 || uCode == 0x302 || uCode == 0x303
 			|| uCode == 0x306 || uCode == 0x309 || uCode == 0x31b || uCode == 0x323;
 	}

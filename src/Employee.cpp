@@ -6,7 +6,7 @@
 #include <ostream>
 #include <stdexcept>
 
-void Employee::setField(const ProfileField eField, std::string strValue) {
+void Employee::setField(ProfileField eField, std::string strValue) {
 	switch (eField) {
 		case ProfileField::NAME:
 			if (!Validation::isValidName(strValue)) {

@@ -35,7 +35,6 @@ private:
 	void loadEmployees(LinkedList<Employee>& oEmployees) const;
 	/**********************************************************
 	 * @Description Đọc hồ sơ của một nhân viên.
-	 * @return Bản sao nhân viên với hồ sơ được đọc từ tệp.
 	 **********************************************************/
 	Employee readProfile(const Employee& oEmployee) const;
 	/**********************************************************
@@ -57,7 +56,6 @@ private:
 
 	/**********************************************************
 	 * @Description Tạo nội dung tệp tài khoản nhân viên.
-	 * @return Chuỗi nội dung danh sách tài khoản nhân viên.
 	 **********************************************************/
 	static std::string buildCredentials(const LinkedList<Employee>& oEmployees,
 		const Employee* pReplacement, std::string_view strSkip);

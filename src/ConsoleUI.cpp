@@ -113,7 +113,7 @@ namespace {
 	 * @Description Cắt ngắn và căn lề chuỗi để vừa số ô ký tự yêu cầu.
 	 * @return Chuỗi được đệm khoảng trắng, thêm dấu chấm khi bị cắt.
 	 **********************************************************/
-	std::string fit(std::string_view strValue, const int iLimit, const bool bCenter = false) {
+	std::string fit(std::string_view strValue, int iLimit, bool bCenter = false) {
 		const bool bShortened = cellWidth(strValue) > iLimit;
 		const int iDots = bShortened ? std::min(TRUNCATION_DOTS, iLimit) : 0;
 		std::size_t nOffset = 0;
@@ -138,7 +138,7 @@ namespace {
 	 * @Description In một đường viền ngang có hai đầu tùy chọn.
 	 * @attention Các tham số biên là ký tự khung Unicode.
 	 **********************************************************/
-	void rule(const int iWidth, std::string_view strLeft, std::string_view strRight) {
+	void rule(int iWidth, std::string_view strLeft, std::string_view strRight) {
 		std::cout << strLeft;
 		for (int iColumnIndex = 0; iColumnIndex < iWidth; ++iColumnIndex) {
 			std::cout << "═";
@@ -408,7 +408,7 @@ void ConsoleUI::showEmployeeTable(const LinkedList<Employee>& lstEmployees) cons
 	this->setColor(Tone::DEFAULT);
 }
 
-int ConsoleUI::readChoice(const int iMinimum, const int iMaximum, const bool bRetry) const {
+int ConsoleUI::readChoice(int iMinimum, int iMaximum, bool bRetry) const {
 	for (;;) {
 		const auto strInput = this->readLine("Nhập lựa chọn");
 		int iValue = 0;
@@ -506,7 +506,7 @@ std::string ConsoleUI::readPassword(std::string_view strPrompt) const {
 	return strResult;
 }
 
-bool ConsoleUI::confirm(std::string_view strPrompt, const bool bRetry) const {
+bool ConsoleUI::confirm(std::string_view strPrompt, bool bRetry) const {
 	for (;;) {
 		this->setColor(Tone::YELLOW);
 		const auto strResult = this->readLine(strPrompt);
@@ -600,13 +600,13 @@ bool ConsoleUI::isInteractive() const noexcept {
 #endif
 }
 
-void ConsoleUI::showStatus(const Tone eTone, std::string_view strLabel, std::string_view strMessage) const {
+void ConsoleUI::showStatus(Tone eTone, std::string_view strLabel, std::string_view strMessage) const {
 	this->setColor(eTone);
 	std::cout << '[' << strLabel << "] " << strMessage << '\n';
 	this->setColor(Tone::DEFAULT);
 }
 
-void ConsoleUI::setColor(const Tone eTone) const {
+void ConsoleUI::setColor(Tone eTone) const {
 #ifdef _WIN32
 	if (this->_bInteractiveOutput) {
 		constexpr WORD PALETTE[] = {0, 9, 11, 15, 10, 14, 12};

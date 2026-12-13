@@ -5,10 +5,6 @@
 #include <new>
 #include <filesystem>
 
-/**********************************************************
- * @Description Khởi động ứng dụng quản lý nhân sự và xử lý ngoại lệ ở mức cao nhất.
- * @return 0 khi kết thúc bình thường; 1 khi gặp lỗi được xử lý.
- **********************************************************/
 int main(int iArgc, char* pszArgv[]) {
 	ConsoleUI oUi;
 	try {

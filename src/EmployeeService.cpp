@@ -61,7 +61,7 @@ void EmployeeService::removeEmployee(std::string_view strUsername) {
 
 void EmployeeService::updateEmployee(
 	std::string_view strUsername,
-	const ProfileField eField,
+	ProfileField eField,
 	std::string strValue) {
 	auto& oEmployee = this->requireEmployee(strUsername);
 	auto oReplacement = oEmployee;
@@ -84,15 +84,7 @@ Employee EmployeeService::readProfile(std::string_view strUsername) const {
 	return this->_oFiles.readProfile(this->requireEmployee(strUsername));
 }
 
-Employee& EmployeeService::requireEmployee(std::string_view strUsername) {
-	const auto pItem = this->_oTreeIndex.search(Validation::normalizeAccountKey(strUsername));
-	if (!pItem) {
-		throw std::invalid_argument("Không tìm thấy nhân viên.");
-	}
-	return **pItem;
-}
-
-const Employee& EmployeeService::requireEmployee(std::string_view strUsername) const {
+Employee& EmployeeService::requireEmployee(std::string_view strUsername) const {
 	const auto pItem = this->_oTreeIndex.search(Validation::normalizeAccountKey(strUsername));
 	if (!pItem) {
 		throw std::invalid_argument("Không tìm thấy nhân viên.");
