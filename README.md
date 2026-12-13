@@ -38,4 +38,3 @@ Mật khẩu của `demo` thay đổi sau lần đăng nhập đầu tiên thàn
 - `src/` có chương trình, menu, giao diện, mô hình dữ liệu, nghiệp vụ và lưu tệp.
 - `include/` có khai báo và các cấu trúc dữ liệu template.
 - `data/` chứa dữ liệu sử dụng. `tests/` có dữ liệu kiểm thử tự tạo.
-- [AUDIT.md](AUDIT.md) ghi kết quả rà soát, kiểm thử và giới hạn. [REPORT.md](REPORT.md) có nội dung báo cáo Word và kịch bản video.
